@@ -1,8 +1,8 @@
 #pragma once
 
-#include "ZunColor.hpp"
-#include "ZunMath.hpp"
-#include "inttypes.hpp"
+#include "core/ZunColor.hpp"
+#include "core/ZunMath.hpp"
+#include "core/inttypes.hpp"
 #include <cstddef>
 
 enum DepthFunc
@@ -86,18 +86,10 @@ struct GfxTextureHandle
     u32 id = 0;
 
     constexpr GfxTextureHandle() = default;
-    constexpr GfxTextureHandle(u32 id) : id(id)
-    {
-    }
+    constexpr GfxTextureHandle(u32 id) : id(id) {}
 
-    constexpr operator u32() const
-    {
-        return id;
-    }
-    constexpr explicit operator bool() const
-    {
-        return id != 0;
-    }
+    constexpr operator u32() const { return id; }
+    constexpr explicit operator bool() const { return id != 0; }
 };
 
 // Abstraction layer for graphics API calls

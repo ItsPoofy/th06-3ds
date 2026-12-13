@@ -1,0 +1,282 @@
+#include "platform/3ds/menu/MenuTiming.hpp"
+#include "platform/3ds/menu/OptionsMenu.hpp"
+#include "platform/3ds/menu/OptionActions.hpp"
+#include "platform/3ds/system/Settings.hpp"
+#include "platform/3ds/system/DisplaySettings.hpp"
+#include "platform/3ds/gameplay/BossHealthBar.hpp"
+#include "menu/MainMenu.hpp"
+#include "core/Supervisor.hpp"
+#include "audio/SoundPlayer.hpp"
+#include "core/utils.hpp"
+#include <array>
+#include "platform/3ds/diagnostics/Performance.hpp"
+#include <span>
+#include <cassert>
+namespace
+{
+using namespace CtrSettings;
+int page = -1;
+enum class Item
+{
+    Lives,
+    Bombs,
+    Collect,
+    Fire,
+    Focus,
+    Keys,
+    Screen,
+    Alignment,
+    Hitbox,
+    QuickInfo,
+    Fps,
+    Rank,
+    PerformanceLog,
+    BossBar,
+    Bgm,
+    Sfx,
+    Sound,
+    Language,
+    Graphics,
+    Sprites,
+    Reset,
+    Back
+};
+struct Option
+{
+    Item id;
+    const char *label;
+    std::string (*value)();
+    bool (*adjust)(int);
+};
+const Option options[] = {
+    {Item::Lives, "Player", []() -> std::string { return std::to_string(g_Supervisor.cfg.lifeCount + 1); },
+     [](int d) {
+         g_Supervisor.cfg.lifeCount = (g_Supervisor.cfg.lifeCount + d + 5) % 5;
+         return true;
+     }},
+    {Item::Bombs, "Bomb", []() -> std::string { return std::to_string(g_Supervisor.cfg.bombCount); },
+     [](int d) {
+         g_Supervisor.cfg.bombCount = (g_Supervisor.cfg.bombCount + d + 4) % 4;
+         return true;
+     }},
+    {Item::Collect, "PoC", []() -> std::string { return Enabled(Toggle::AutoCollect) ? "Always" : "Max Power Only"; },
+     [](int d) {
+         ChangeToggle(Toggle::AutoCollect);
+         return true;
+     }},
+    {Item::Fire, "Toggle Fire", []() -> std::string { return Enabled(Toggle::Fire) ? "On" : "Off"; },
+     [](int d) {
+         ChangeToggle(Toggle::Fire);
+         return true;
+     }},
+    {Item::Focus, "Toggle Focus", []() -> std::string { return Enabled(Toggle::Focus) ? "On" : "Off"; },
+     [](int d) {
+         ChangeToggle(Toggle::Focus);
+         return true;
+     }},
+    {Item::Keys, "Key Config", nullptr, nullptr},
+    {Item::Screen, "Screen Mode", []() -> std::string { return ScreenModeName(Mode()); },
+     [](int d) {
+         CtrOptionActions::ChangeScreenMode(d);
+         return true;
+     }},
+    {Item::Alignment, "Alignment", []() -> std::string { return CtrDisplay::AlignmentName(); },
+     [](int d) {
+         CtrDisplay::Cycle(d);
+         return true;
+     }},
+    {Item::Hitbox, "Focus Hitbox", []() -> std::string { return Enabled(Toggle::Hitbox) ? "On" : "Off"; },
+     [](int d) {
+         ChangeToggle(Toggle::Hitbox);
+         return true;
+     }},
+    {Item::QuickInfo, "Quick Info", []() -> std::string { return Enabled(Toggle::QuickInfo) ? "On" : "Off"; },
+     [](int d) {
+         ChangeToggle(Toggle::QuickInfo);
+         return true;
+     }},
+    {Item::Fps, "FPS Counter", []() -> std::string { return Enabled(Toggle::Fps) ? "On" : "Off"; },
+     [](int d) {
+         ChangeToggle(Toggle::Fps);
+         return true;
+     }},
+    {Item::Rank, "Rank Display", []() -> std::string { return Enabled(Toggle::Rank) ? "On" : "Off"; },
+     [](int d) {
+         ChangeToggle(Toggle::Rank);
+         return true;
+     }},
+    {Item::PerformanceLog, "Performance Log",
+     []() -> std::string {
+         if (!Enabled(Toggle::PerformanceLog))
+             return "Off";
+         return CtrPerformance::Failed() ? "Error" : "On";
+     },
+     [](int) {
+         ChangeToggle(Toggle::PerformanceLog);
+         return true;
+     }},
+    {Item::BossBar, "Boss Bar",
+     []() -> std::string {
+         return BossBar() == BossBarStyle::Classic                                   ? "Classic"
+                : BossBar() == BossBarStyle::Modern && CtrBossHealthBar::Available() ? "Modern"
+                                                                                     : "OG";
+     },
+     [](int d) {
+         ChangeBossBar(d, CtrBossHealthBar::Available());
+         return true;
+     }},
+    {Item::Bgm, "BGM", []() -> std::string { return std::to_string(BgmVolume()) + "%"; },
+     [](int d) {
+         ChangeVolume(true, d);
+         return true;
+     }},
+    {Item::Sfx, "SFX", []() -> std::string { return std::to_string(SfxVolume()) + "%"; },
+     [](int d) {
+         ChangeVolume(false, d);
+         return true;
+     }},
+    {Item::Sound, "Sound Set", []() -> std::string { return SoundPackName(); },
+     [](int d) { return CtrOptionActions::ChangeSound(d); }},
+    {Item::Language, "Language", []() -> std::string { return English() ? "English" : "日本語"; },
+     [](int d) {
+         CtrOptionActions::ChangeLanguage(d);
+         return true;
+     }},
+    {Item::Graphics, "Graphic", []() -> std::string { return Retexture() ? "Retexture" : "OG"; },
+     [](int d) { return CtrOptionActions::ChangeGraphics(d); }},
+    {Item::Sprites, "Player Sprites", []() -> std::string { return NewSprites() ? "New" : "Old"; },
+     [](int d) {
+         ChangeContent(Content::Sprites, d);
+         return true;
+     }},
+    {Item::Reset, "Reset Defaults", nullptr, nullptr},
+    {Item::Back, "Back", nullptr, nullptr},
+};
+constexpr Item gameplay[] = {Item::Lives, Item::Bombs, Item::Collect, Item::Back};
+constexpr Item controls[] = {Item::Fire, Item::Focus, Item::Keys, Item::Back};
+constexpr Item display[] = {Item::Screen,  Item::Alignment, Item::Hitbox, Item::QuickInfo,
+                            Item::BossBar, Item::Fps,       Item::Rank,   Item::Back};
+constexpr Item audio[] = {Item::Bgm, Item::Sfx, Item::Sound, Item::Back};
+constexpr Item content[] = {Item::Language, Item::Graphics, Item::Sprites, Item::Reset, Item::Back};
+constexpr Item diagnostics[] = {Item::PerformanceLog, Item::Back};
+struct Page
+{
+    const char *heading;
+    std::span<const Item> items;
+};
+constexpr Page pages[] = {{"Gameplay", gameplay}, {"Controls", controls}, {"Display", display},
+                          {"Audio", audio},       {"Content", content},   {"Diagnostics", diagnostics}};
+Item At(int row)
+{
+    return pages[page].items[row];
+}
+const Option &Definition(Item id)
+{
+    for (const auto &option : options)
+        if (option.id == id)
+            return option;
+    assert(false);
+    __builtin_unreachable();
+}
+} // namespace
+int CtrOptions::Page()
+{
+    return page;
+}
+void CtrOptions::Open()
+{
+    page = -1;
+}
+int CtrOptions::PageCount()
+{
+    return std::size(pages);
+}
+int CtrOptions::ControlsRow()
+{
+    for (int i = 0; i < RowCount(); i++)
+        if (At(i) == Item::Keys)
+            return i;
+    return 0;
+}
+int CtrOptions::RowCount()
+{
+    return page < 0 ? PageCount() + 1 : pages[page].items.size();
+}
+const char *CtrOptions::Heading(int index)
+{
+    return index < 0 ? "Options" : pages[index].heading;
+}
+const char *CtrOptions::Label(int row)
+{
+    return page < 0 ? (row < PageCount() ? Heading(row) : "Back") : Definition(At(row)).label;
+}
+std::string CtrOptions::Value(int row)
+{
+    if (page < 0)
+        return {};
+    const auto read = Definition(At(row)).value;
+    return read ? read() : std::string{};
+}
+bool CtrOptions::Adjustable(int row)
+{
+    if (page < 0)
+        return false;
+    const auto &option = Definition(At(row));
+    return option.adjust && !(option.id == Item::Alignment && Mode() != ScreenMode::Split);
+}
+int CtrOptions::Update(MainMenu &menu)
+{
+    const int count = RowCount();
+    MainMenu::MoveCursor(&menu, count);
+    if (menu.stateTimer < CtrMenuTiming::Frames)
+        return 0;
+    if (WAS_PRESSED(TH_BUTTON_RETURNMENU))
+        menu.cursor = count - 1;
+    int direction = WAS_PRESSED_PERIODIC(TH_BUTTON_LEFT) ? -1 : WAS_PRESSED_PERIODIC(TH_BUTTON_RIGHT) ? 1 : 0;
+    const bool select = WAS_PRESSED(TH_BUTTON_SELECTMENU);
+    if (page < 0 && menu.cursor < PageCount())
+    {
+        if (select)
+        {
+            page = menu.cursor;
+            menu.cursor = 0;
+            menu.stateTimer = 0;
+            g_SoundPlayer.PlaySoundByIdx(SOUND_SELECT);
+        }
+        return 0;
+    }
+    if (!direction && select && Adjustable(menu.cursor))
+        direction = 1;
+    if (direction && Adjustable(menu.cursor))
+    {
+        if (!Definition(At(menu.cursor)).adjust(direction))
+            return -1;
+        g_SoundPlayer.PlaySoundByIdx(SOUND_MOVE_MENU);
+    }
+    if (!select && !WAS_PRESSED(TH_BUTTON_RETURNMENU))
+        return 0;
+    if (page >= 0 && At(menu.cursor) == Item::Reset)
+    {
+        if (!CtrOptionActions::ResetDefaults())
+            return -1;
+        g_SoundPlayer.PlaySoundByIdx(SOUND_SELECT);
+    }
+    else if (page >= 0 && At(menu.cursor) == Item::Keys)
+    {
+        CtrOptionActions::OpenKeys(menu);
+        g_SoundPlayer.PlaySoundByIdx(SOUND_SELECT);
+    }
+    else if (menu.cursor == count - 1)
+    {
+        if (page >= 0)
+        {
+            menu.cursor = page;
+            page = -1;
+            menu.stateTimer = 0;
+        }
+        else if (!CtrOptionActions::Leave(menu))
+            return -1;
+        g_SoundPlayer.PlaySoundByIdx(SOUND_BACK);
+    }
+    return 0;
+}

@@ -8,20 +8,8 @@ from stage_surfaces import prepare as prepare_surface
 from steam_classic_assets import normalize
 
 from game_archives import archives, unpack
+from texture_format import write_texture, ANM_FORMATS
 
-
-def write_texture(path, image):
-    w, h = image.size
-    pw, ph = max(8, 1 << (w - 1).bit_length()), max(8, 1 << (h - 1).bit_length())
-    pixels = np.zeros((ph, pw, 4), dtype=np.uint8)
-    pixels[:h, :w] = np.asarray(image.convert('RGBA'))[:, :, ::-1]
-    inverse = np.empty(64, dtype=np.int32)
-    for y in range(8):
-        for x in range(8):
-            m = sum(((x >> b) & 1) << (2 * b) | ((y >> b) & 1) << (2 * b + 1) for b in range(3))
-            inverse[m] = y * 8 + x
-    tiled = pixels.reshape(ph // 8, 8, pw // 8, 8, 4).transpose(0, 2, 1, 3, 4).reshape(-1, 64, 4)[:, inverse]
-    path.write_bytes(struct.pack('<4s4I', b'TX3D', w, h, pw, ph) + tiled.tobytes())
 
 
 def prepare(source, root=None, resources=None):
@@ -76,7 +64,7 @@ def prepare(source, root=None, resources=None):
             elif fmt == 5:
                 alpha = (alpha >> 4) * 17
             a[:, :, 3] = alpha
-        write_texture(textures / (name + '.bin'), Image.fromarray(a))
+        write_texture(textures / (name + '.bin'), Image.fromarray(a), ANM_FORMATS[fmt])
         count += 1
     print(f'Prepared {len(assets)} files, {len(images)} surfaces, {count} animation textures')
     for name, data in assets.items():

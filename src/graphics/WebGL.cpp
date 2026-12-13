@@ -1,7 +1,7 @@
 #include "WebGL.hpp"
-#include "GameWindow.hpp"
-#include "Supervisor.hpp"
-#include "utils.hpp"
+#include "core/GameWindow.hpp"
+#include "core/Supervisor.hpp"
+#include "core/utils.hpp"
 #include <cstring>
 #include <new>
 #include <unordered_set>

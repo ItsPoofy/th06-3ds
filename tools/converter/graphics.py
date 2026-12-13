@@ -6,19 +6,10 @@ import struct
 import numpy as np
 from PIL import Image, ImageOps
 from prepare_assets import write_texture
+from texture_format import decode_texture
 from score_digits import regular_score_digits
 from ui_animation_assets import animation
 
-
-def decode_texture(path):
-    raw = path.read_bytes()
-    _, w, h, pw, ph = struct.unpack_from('<4s4I', raw)
-    tiled = np.frombuffer(raw, dtype=np.uint8, offset=20).reshape(ph//8, pw//8, 64, 4)
-    indices = [sum(((x>>b)&1)<<(2*b) | ((y>>b)&1)<<(2*b+1) for b in range(3))
-               for y in range(8) for x in range(8)]
-    pixels = tiled[:, :, indices].reshape(ph//8, pw//8, 8, 8, 4)
-    pixels = pixels.transpose(0, 2, 1, 3, 4).reshape(ph, pw, 4)
-    return Image.fromarray(pixels[:h, :w, ::-1])
 
 
 def sprite(root, name, index):
@@ -79,7 +70,9 @@ def prepare(root, resources):
     dest = root / 'romfs'
     ui = dest / 'ui'
     ui.mkdir()
-    for name in ('ui-font', 'practice-font', 'content-font', 'menu-typeface', 'menu-typeface-ja', 'practice-return'):
+    for name in ('ui-font', 'practice-font', 'content-font', 'menu-typeface', 'menu-typeface-ja', 'menu-typeface-12', 'menu-typeface-15',
+                 'menu-typeface-ja-12', 'menu-typeface-ja-15', 'practice-return', 'gameplay-status', 'diagnostics-font',
+                 'original-bars'):
         write_texture(ui / (name+'.bin'), Image.open(resources/(name+'.png')))
     for lang in ('jp', 'en'):
         path = ui if lang == 'jp' else dest/'variants/en/ui'

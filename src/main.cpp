@@ -2,22 +2,23 @@
 #include <SDL2/SDL_mouse.h>
 #include <cstdio>
 #ifdef __3DS__
-#include "platform/3ds/Runtime.hpp"
-#include "platform/3ds/GameLoop.hpp"
-#include "platform/3ds/CtrRenderer.hpp"
+#include "platform/3ds/system/Runtime.hpp"
+#include "platform/3ds/diagnostics/Performance.hpp"
+#include "platform/3ds/system/GameLoop.hpp"
+#include "platform/3ds/rendering/CtrRenderer.hpp"
 #endif
 
-#include "AnmManager.hpp"
-#include "Chain.hpp"
-#include "FileSystem.hpp"
-#include "GameErrorContext.hpp"
-#include "GameWindow.hpp"
-#include "SoundPlayer.hpp"
-#include "Stage.hpp"
-#include "Supervisor.hpp"
-#include "ZunResult.hpp"
-#include "i18n.hpp"
-#include "utils.hpp"
+#include "animation/AnmManager.hpp"
+#include "core/Chain.hpp"
+#include "core/FileSystem.hpp"
+#include "core/GameErrorContext.hpp"
+#include "core/GameWindow.hpp"
+#include "audio/SoundPlayer.hpp"
+#include "gameplay/Stage.hpp"
+#include "core/Supervisor.hpp"
+#include "core/ZunResult.hpp"
+#include "core/i18n.hpp"
+#include "core/utils.hpp"
 
 int main(int argc, char *argv[])
 {
@@ -26,7 +27,8 @@ int main(int argc, char *argv[])
 
     i32 renderResult = 0;
 #ifdef __3DS__
-    if(!CtrRuntime::Initialize()) return 1;
+    if (!CtrRuntime::Initialize())
+        return 1;
 #endif
     //    MSG msg;
     //    i32 waste1, waste2, waste3, waste4, waste5, waste6;
@@ -60,15 +62,16 @@ int main(int argc, char *argv[])
     //    SystemParametersInfo(SPI_SETPOWEROFFACTIVE, 0, NULL, SPIF_SENDCHANGE);
 
 #ifdef __3DS__
-    g_Supervisor.cfg.windowed=false;
-    g_Supervisor.cfg.colorMode16bit=0;
-    g_Supervisor.cfg.frameskipConfig=0;
-    g_Supervisor.cfg.musicMode=WAV;
+    g_Supervisor.cfg.windowed = false;
+    g_Supervisor.cfg.colorMode16bit = 0;
+    g_Supervisor.cfg.frameskipConfig = 0;
+    g_Supervisor.cfg.musicMode = WAV;
 #endif
 restart:
     GameWindow::CreateGameWindow();
 
-    if(!g_GfxBackend) return 1;
+    if (!g_GfxBackend)
+        return 1;
     g_AnmManager = new AnmManager();
 
     if (GameWindow::InitD3dRendering() != ZUN_SUCCESS)
@@ -98,7 +101,8 @@ restart:
     while (true)
     {
 #ifdef __3DS__
-        if(!CtrRuntime::Poll()) goto stop;
+        if (!CtrRuntime::Poll())
+            goto stop;
 #endif
         SDL_Event e;
 
@@ -150,9 +154,12 @@ restart:
 
 stop:
 #ifdef __3DS__
+    if (renderResult != 2)
+        CtrPerformance::Shutdown();
     // Finish GPU reads before chain teardown releases assets or uploads text.
     CtrRuntime::Log("Shutdown: draining graphics");
-    if(g_GfxBackend)static_cast<CtrRenderer*>(g_GfxBackend)->PrepareForExit();
+    if (g_GfxBackend)
+        static_cast<CtrRenderer *>(g_GfxBackend)->PrepareForExit();
     CtrRuntime::Log("Shutdown: releasing game");
 #endif
     g_Chain.Release();

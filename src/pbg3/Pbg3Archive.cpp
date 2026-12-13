@@ -274,13 +274,7 @@ u8 *Pbg3Archive::ReadDecompressEntry(u32 entryIdx, const char *filename)
     u32 checksum = 0;
     u32 dictHead = 1;
 
-    u8 dict[LZSS_DICTSIZE];
-
-    // Memset doesn't produce matching assembly
-    for (i32 i = 0; i < LZSS_DICTSIZE; i++)
-    {
-        dict[i] = 0;
-    }
+    u8 dict[LZSS_DICTSIZE]{};
 
     u32 currByte;
     u32 inBits;

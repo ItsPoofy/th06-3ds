@@ -1,6 +1,6 @@
 #pragma once
 
-#include "AnmManager.hpp"
+#include "animation/AnmManager.hpp"
 #include "GfxInterface.hpp"
 #include <SDL2/SDL.h>
 #include <memory>
@@ -39,9 +39,7 @@ constexpr inline u8 ZunB(ZunColor c)
 struct Diffuse
 {
     f32 r, g, b, a;
-    Diffuse()
-    {
-    }
+    Diffuse() {}
     Diffuse(f32 r, f32 g, f32 b, f32 a)
     {
         this->r = r;
@@ -90,10 +88,7 @@ struct Software : GfxInterface
     static GfxInterface *Init();
     static void SetContextFlags();
     virtual void Exit();
-    ~Software() override
-    {
-        Exit();
-    };
+    ~Software() override { Exit(); };
 
     virtual void SetFogRange(f32 nearPlane, f32 farPlane);
     virtual void SetFogColor(ZunColor color);
@@ -111,10 +106,7 @@ struct Software : GfxInterface
     virtual void SetDepthRange(f32 nearPlane, f32 farPlane);
 
     virtual void Enable(Capabilities cap);
-    virtual bool HasError()
-    {
-        return false;
-    };
+    virtual bool HasError() { return false; };
     virtual void SetBlendMode(BlendMode mode);
     virtual void SetDepthMask(bool enable);
     virtual void SetDepthFunc(DepthFunc func);

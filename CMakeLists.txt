@@ -6,72 +6,85 @@ set(TH06_ASSET_DIR "" CACHE PATH "Prepared assets folder for the integrated 3DSX
 find_package(SDL2 REQUIRED CONFIG)
 find_package(SDL2_image REQUIRED CONFIG)
 find_package(SDL2_ttf REQUIRED CONFIG)
-file(GLOB CORE_SOURCES CONFIGURE_DEPENDS src/*.cpp src/pbg3/*.cpp src/thirdparty/sjis_converter.cpp)
-list(FILTER CORE_SOURCES EXCLUDE REGEX "/SoundPlayer\\.cpp$")
+file(GLOB CORE_SOURCES CONFIGURE_DEPENDS
+    src/animation/*.cpp src/audio/*.cpp src/core/*.cpp src/gameplay/*.cpp
+    src/menu/*.cpp src/records/*.cpp src/replay/*.cpp src/pbg3/*.cpp
+    src/thirdparty/sjis_converter.cpp)
+list(APPEND CORE_SOURCES src/main.cpp
+    src/graphics/AsciiManager.cpp src/graphics/TextHelper.cpp
+    src/graphics/ScreenEffect.cpp src/graphics/StageCaptionSurface.cpp)
 add_executable(th06 ${CORE_SOURCES}
-    src/midi/MidiDefault.cpp
-    src/platform/3ds/CtrRenderer.cpp
-    src/platform/3ds/MenuLayer.cpp
-    src/platform/3ds/MusicControls.cpp
-    src/platform/3ds/MusicDescription.cpp
-    src/platform/3ds/RecordsPanel.cpp
-    src/platform/3ds/RecordHeadings.cpp
-    src/platform/3ds/ReplayPanel.cpp
-    src/platform/3ds/ReplayNames.cpp
-    src/platform/3ds/ReplayPortraits.cpp
-    src/platform/3ds/ReplayFlow.cpp
-    src/platform/3ds/GameplayHud.cpp
-    src/platform/3ds/GameplayLogo.cpp
-    src/platform/3ds/PauseMenu.cpp
-    src/platform/3ds/ExtraRecordsCode.cpp
-    src/platform/3ds/RecordsLayout.cpp
-    src/platform/3ds/ResultKeyboard.cpp
-    src/platform/3ds/Touch.cpp
-    src/platform/3ds/Presentation.cpp
-    src/platform/3ds/DisplaySettings.cpp
-    src/platform/3ds/Settings.cpp
-    src/platform/3ds/ContentAssets.cpp
-    src/platform/3ds/LatchedInput.cpp
-    src/platform/3ds/OptionsMenu.cpp
-    src/platform/3ds/TitleLogo.cpp
-    src/platform/3ds/BossHealthBar.cpp
-    src/platform/3ds/MenuAnimation.cpp
-    src/platform/3ds/SelectionArt.cpp
-    src/platform/3ds/SelectionFlow.cpp
+    src/platform/3ds/rendering/CtrRenderer.cpp
+    src/platform/3ds/rendering/TextureFormat.cpp
+    src/platform/3ds/rendering/SceneComposition.cpp
+    src/platform/3ds/rendering/MenuLayer.cpp
+    src/platform/3ds/diagnostics/LogWriter.cpp
+    src/platform/3ds/diagnostics/Performance.cpp
+    src/platform/3ds/menu/MusicControls.cpp
+    src/platform/3ds/menu/MusicDescription.cpp
+    src/platform/3ds/menu/RecordsFlow.cpp
+    src/platform/3ds/menu/RecordsPanel.cpp
+    src/platform/3ds/menu/RecordHeadings.cpp
+    src/platform/3ds/menu/ReplayPanel.cpp
+    src/platform/3ds/menu/ReplayNames.cpp
+    src/platform/3ds/menu/ReplayPortraits.cpp
+    src/platform/3ds/menu/ReplayFlow.cpp
+    src/platform/3ds/gameplay/GameplayHud.cpp
+    src/platform/3ds/gameplay/GameplayLogo.cpp
+    src/platform/3ds/gameplay/PauseMenu.cpp
+    src/platform/3ds/menu/ExtraRecordsCode.cpp
+    src/platform/3ds/menu/RecordsLayout.cpp
+    src/platform/3ds/menu/ResultKeyboard.cpp
+    src/platform/3ds/system/Touch.cpp
+    src/platform/3ds/menu/Presentation.cpp
+    src/platform/3ds/system/DisplaySettings.cpp
+    src/platform/3ds/system/Settings.cpp
+    src/platform/3ds/system/ContentAssets.cpp
+    src/platform/3ds/system/LatchedInput.cpp
+    src/platform/3ds/menu/OptionsMenu.cpp
+    src/platform/3ds/menu/OptionActions.cpp
+    src/platform/3ds/menu/TitleLogo.cpp
+    src/platform/3ds/gameplay/BossHealthBar.cpp
+    src/platform/3ds/menu/MenuAnimation.cpp
+    src/platform/3ds/menu/SelectionArt.cpp
+    src/platform/3ds/menu/SelectionFlow.cpp
     src/practice/Session.cpp
     src/practice/Completion.cpp
     src/practice/Retry.cpp
     src/practice/RunTransition.cpp
     src/practice/Th06.cpp
+    src/practice/Th06Selection.cpp
     src/practice/Th06Progress.cpp
     src/practice/EclEntry.cpp
     src/practice/Th06Run.cpp
-    src/platform/3ds/MenuTypeface.cpp
-    src/platform/3ds/PracticeMenu.cpp
-    src/platform/3ds/PracticeReturn.cpp
-    src/platform/3ds/PracticeSelection.cpp
-    src/platform/3ds/SelectionLayout.cpp
-    src/platform/3ds/StageScores.cpp
-    src/platform/3ds/SelectionReturn.cpp
-    src/platform/3ds/GameDecorations.cpp
-    src/platform/3ds/BossCounters.cpp
-    src/platform/3ds/BossPresentation.cpp
-    src/platform/3ds/DialogueReveal.cpp
-    src/platform/3ds/PlayfieldText.cpp
-    src/platform/3ds/BossSpellHud.cpp
-    src/platform/3ds/ClassicBossHud.cpp
-    src/platform/3ds/SpellTitleDecoration.cpp
-    src/platform/3ds/FocusEffect.cpp
-    src/platform/3ds/StageDepth.cpp
-    src/platform/3ds/CharacterInfo.cpp
-    src/platform/3ds/CharacterPortraits.cpp
-    src/platform/3ds/Controls.cpp
-    src/platform/3ds/GameLoop.cpp
-    src/platform/3ds/Runtime.cpp
-    src/platform/3ds/NdspAudio.cpp
-    src/platform/3ds/SfxVoices.cpp
-    src/platform/3ds/SfxMixer.cpp
-    src/platform/3ds/SoundPlayerNdsp.cpp)
+    src/platform/3ds/menu/MenuTypeface.cpp
+    src/platform/3ds/menu/PracticeMenu.cpp
+    src/platform/3ds/gameplay/PracticeReturn.cpp
+    src/platform/3ds/menu/PracticeSelection.cpp
+    src/platform/3ds/menu/SelectionLayout.cpp
+    src/platform/3ds/gameplay/StageScores.cpp
+    src/platform/3ds/menu/SelectionReturn.cpp
+    src/platform/3ds/gameplay/GameDecorations.cpp
+    src/platform/3ds/gameplay/OriginalBars.cpp
+    src/platform/3ds/gameplay/OriginalFrame.cpp
+    src/platform/3ds/gameplay/BossCounters.cpp
+    src/platform/3ds/gameplay/BossPresentation.cpp
+    src/platform/3ds/gameplay/DialogueReveal.cpp
+    src/platform/3ds/gameplay/PlayfieldText.cpp
+    src/platform/3ds/gameplay/BossSpellHud.cpp
+    src/platform/3ds/gameplay/ClassicBossHud.cpp
+    src/platform/3ds/gameplay/SpellTitleDecoration.cpp
+    src/platform/3ds/gameplay/FocusEffect.cpp
+    src/platform/3ds/gameplay/StageDepth.cpp
+    src/platform/3ds/gameplay/CharacterInfo.cpp
+    src/platform/3ds/gameplay/CharacterPortraits.cpp
+    src/platform/3ds/system/Controls.cpp
+    src/platform/3ds/system/GameLoop.cpp
+    src/platform/3ds/system/Runtime.cpp
+    src/platform/3ds/audio/NdspAudio.cpp
+    src/platform/3ds/audio/SfxVoices.cpp
+    src/platform/3ds/audio/SfxMixer.cpp
+    src/platform/3ds/audio/SoundPlayerNdsp.cpp)
 target_include_directories(th06 PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated" "$ENV{DEVKITPRO}/portlibs/3ds/include")
 target_compile_options(th06 PRIVATE -O3 -ffunction-sections -fdata-sections -fno-strict-aliasing)
 target_link_options(th06 PRIVATE -Wl,--gc-sections -Wl,-Map,th06.map)
@@ -81,10 +94,10 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
 add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/scene_shader.hpp"
     COMMAND "${CTR_PICASSO_EXE}" -o "${CMAKE_CURRENT_BINARY_DIR}/scene.shbin"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/3ds/scene.v.pica"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/3ds/rendering/scene.v.pica"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_shader.py"
         "${CMAKE_CURRENT_BINARY_DIR}/scene.shbin" "${CMAKE_CURRENT_BINARY_DIR}/generated/scene_shader.hpp"
-    DEPENDS src/platform/3ds/scene.v.pica tools/embed_shader.py VERBATIM)
+    DEPENDS src/platform/3ds/rendering/scene.v.pica tools/embed_shader.py VERBATIM)
 target_sources(th06 PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/scene_shader.hpp")
 ctr_generate_smdh(OUTPUT th06.smdh NAME "Touhou 6" DESCRIPTION "Touhou 6 for the 3DS" AUTHOR "ItsPoofy" ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon.png")
 if(TH06_EMBED_ASSETS)

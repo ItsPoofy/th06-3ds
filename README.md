@@ -1,5 +1,7 @@
 # Touhou 6 for the 3DS
 
+<img src="assets/icon.png" width="48" height="48" alt="Touhou 6 icon" />
+
 A Nintendo 3DS port of **Touhou Koumakyou ~ the Embodiment of Scarlet Devil** with additional quality-of-life features, based on [GensokyoClub/th06](https://github.com/GensokyoClub/th06).
 
 Compatible with both **Old and New Nintendo 3DS and 2DS**. Performance may still be wonky, especially on lunatic mode.

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "inttypes.hpp"
+#include "core/inttypes.hpp"
 #include <cstdio>
 
 enum AccessMode
@@ -42,10 +42,7 @@ class FileAbstraction : public IFileAbstraction
     virtual u32 GetSize();
     virtual u8 *ReadWholeFile(u32 maxSize);
 
-    bool HasNonNullHandle()
-    {
-        return this->handle != NULL;
-    }
+    bool HasNonNullHandle() { return this->handle != NULL; }
 
   protected:
     std::FILE *handle;

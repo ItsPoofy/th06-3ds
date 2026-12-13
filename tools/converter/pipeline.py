@@ -127,6 +127,6 @@ def convert(source, output, resources, report):
         report('Preparing Japanese font…')
         font(dest, resources)
         prepare_boss_hud(dest, resources)
-        (dest/'asset-version.txt').write_text('TH06-3DS assets 1\n', encoding='ascii')
+        (dest/'asset-version.txt').write_bytes(b'TH06-3DS assets 3\n')
         dest.rename(output)
     report('Done. Copy assets to sd:/3ds/th06/assets/.')

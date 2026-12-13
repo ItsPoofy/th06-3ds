@@ -1,5 +1,8 @@
 """Install bundled cosmetic assets while preserving the port's UI and backgrounds."""
 import shutil
+from PIL import Image
+from texture_format import write_texture
+from pc_hud import prepare as prepare_pc_hud
 
 UI_SHEETS = ('ascii', 'asciis', 'title01', 'title01s', 'title02', 'title03',
              'title04', 'title04s', 'select01', 'select02', 'select03', 'select04',
@@ -10,6 +13,7 @@ UI_SHEETS = ('ascii', 'asciis', 'title01', 'title01s', 'title02', 'title03',
 def install(assets, resources):
     shutil.copytree(resources/'bundled-assets', assets, dirs_exist_ok=True)
     variants = assets/'variants'
+    write_texture(variants/'retexture/ui/original-bars.bin', Image.open(resources/'original-bars-retexture.png'))
     # Old player sprites always come from the selected TH06 installation.
     for character in ('reimu', 'marisa'):
         original = variants/(character+'-old')/'textures'
@@ -28,3 +32,4 @@ def install(assets, resources):
             source = localized if lang == 'en' and localized.is_file() else assets/'textures'/name
             if source.is_file():
                 shutil.copy2(source, output/name)
+    prepare_pc_hud(assets, resources)

@@ -49,9 +49,9 @@ i32 Pbg3Parser::ReadBit()
     return res != 0;
 }
 
-u32 Pbg3Parser::ReadInt(u32 numBitsAsPowersOf2)
+u32 Pbg3Parser::ReadInt(u32 bitCount)
 {
-    u32 remainingBits = 1 << (numBitsAsPowersOf2 - 1);
+    u32 remainingBits = u32(1) << (bitCount - 1);
     u32 result = 0;
 
     if (!this->HasNonNullHandle())

@@ -1,8 +1,8 @@
 #include "Software.hpp"
-#include "GameWindow.hpp"
-#include "Supervisor.hpp"
-#include "i18n.hpp"
-#include "utils.hpp"
+#include "core/GameWindow.hpp"
+#include "core/Supervisor.hpp"
+#include "core/i18n.hpp"
+#include "core/utils.hpp"
 #include <SDL2/SDL.h>
 #include <algorithm>
 #include <cmath>

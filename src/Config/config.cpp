@@ -10,8 +10,8 @@
 #include <utility>
 #include <vector>
 
-#include "../Supervisor.hpp"
-#include "../inttypes.hpp"
+#include "core/Supervisor.hpp"
+#include "core/inttypes.hpp"
 #include "Widgets.hpp"
 
 constexpr SDL_Color kBackgroundColor{43, 43, 43, 255};
@@ -136,9 +136,7 @@ class ConfigUI
         Checkbox widget;
         int bit;
 
-        CheckboxBinding(Checkbox &&widget, int bit) : widget(std::move(widget)), bit(bit)
-        {
-        }
+        CheckboxBinding(Checkbox &&widget, int bit) : widget(std::move(widget)), bit(bit) {}
     };
 
     struct RadioBinding
@@ -306,10 +304,7 @@ class ConfigUI
         }
     }
 
-    void requestQuit()
-    {
-        shouldExit = true;
-    }
+    void requestQuit() { shouldExit = true; }
 
     void applyUiToConfig()
     {

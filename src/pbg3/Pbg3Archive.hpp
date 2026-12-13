@@ -1,6 +1,6 @@
 #pragma once
 
-#include "inttypes.hpp"
+#include "core/inttypes.hpp"
 #include "pbg3/Pbg3Parser.hpp"
 
 struct Pbg3Entry

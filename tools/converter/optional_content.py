@@ -10,10 +10,12 @@ import wave
 import numpy as np
 from PIL import Image
 from prepare_assets import unpack, write_texture
+from texture_format import native_format
 from game_formats import image_texture
 from bundled_content import UI_SHEETS
 from sfx_pcm import encode as encode_sfx
 from graphics import gameplay_material
+from pc_hud import prepare as prepare_pc_hud
 
 # Each 256px stage or effect sheet uses 1 MiB of the 26 MiB linear heap.
 BACKGROUND_TEXTURE_SCALE = 2
@@ -34,6 +36,7 @@ def retexture(source, assets, resources, report):
     material = variants/'retexture/ui/gameplay-material.bin'
     material.parent.mkdir(parents=True, exist_ok=True)
     write_texture(material, gameplay_material(image_texture(graphics, 'front.anm')))
+    write_texture(material.parent/'original-bars.bin', Image.open(resources/'original-bars-retexture.png'))
     for name in graphics:
         if not name.endswith('.anm'):
             continue
@@ -45,7 +48,7 @@ def retexture(source, assets, resources, report):
         variant = player+'-new' if player else 'retexture'
         target = variants/variant/'textures'
         target.mkdir(parents=True, exist_ok=True)
-        write_texture(target/(name+'.bin'), image)
+        write_texture(target/(name+'.bin'), image, native_format(image, struct.unpack_from('<I', graphics[name], 20)[0]))
         if player:
             original = variants/(player+'-old')/'textures'
             original.mkdir(parents=True, exist_ok=True)
@@ -59,6 +62,7 @@ def retexture(source, assets, resources, report):
             source_texture = localized if lang == 'en' and localized.exists() else assets/'textures'/name
             if source_texture.exists():
                 shutil.copy2(source_texture, output/name)
+    prepare_pc_hud(assets, resources)
     for pack in ('Original', 'PCB', 'IN', 'SA'):
         output = variants/('sound-'+pack)/'audio'
         output.mkdir(parents=True, exist_ok=True)

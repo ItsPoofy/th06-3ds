@@ -1,0 +1,794 @@
+[
+  {
+    "text": "Restart from Beginning",
+    "style": "menu"
+  },
+  {
+    "text": "Screen Alignment",
+    "style": "option"
+  },
+  {
+    "text": "Press any button",
+    "style": "menu"
+  },
+  {
+    "text": "Max Power Only",
+    "style": "option"
+  },
+  {
+    "text": "Are you sure?",
+    "style": "menu"
+  },
+  {
+    "text": "Previous Page",
+    "style": "option"
+  },
+  {
+    "text": "Toggle Focus",
+    "style": "option"
+  },
+  {
+    "text": "Toggle Fire",
+    "style": "option"
+  },
+  {
+    "text": "Key Config",
+    "style": "option"
+  },
+  {
+    "text": "Next Page",
+    "style": "option"
+  },
+  {
+    "text": "Alignment",
+    "style": "option"
+  },
+  {
+    "text": "Top Only",
+    "style": "option"
+  },
+  {
+    "text": "Graphic",
+    "style": "option"
+  },
+  {
+    "text": "Always",
+    "style": "option"
+  },
+  {
+    "text": "Replay",
+    "style": "menu"
+  },
+  {
+    "text": "Option",
+    "style": "menu"
+  },
+  {
+    "text": "Player",
+    "style": "option"
+  },
+  {
+    "text": "Right",
+    "style": "option"
+  },
+  {
+    "text": "Easy",
+    "style": "option"
+  },
+  {
+    "text": "Split",
+    "style": "option"
+  },
+  {
+    "text": "Skip",
+    "style": "option"
+  },
+  {
+    "text": "Top",
+    "style": "option"
+  },
+  {
+    "text": "Up",
+    "style": "option"
+  },
+  {
+    "text": "Return to Practice",
+    "style": "menu"
+  },
+  {
+    "text": "Classic",
+    "style": "option"
+  },
+  {
+    "text": "Modern",
+    "style": "option"
+  },
+  {
+    "text": "Rank Display",
+    "style": "option"
+  },
+  {
+    "text": "3DS Version 1.1",
+    "style": "option"
+  },
+  {
+    "text": "Return to Title",
+    "style": "menu"
+  },
+  {
+    "text": "Reset Defaults",
+    "style": "option"
+  },
+  {
+    "text": "Practice Start",
+    "style": "menu"
+  },
+  {
+    "text": "Press Button",
+    "style": "option"
+  },
+  {
+    "text": "FPS Counter",
+    "style": "option"
+  },
+  {
+    "text": "Focus Hitbox",
+    "style": "option"
+  },
+  {
+    "text": "Screen Mode",
+    "style": "option"
+  },
+  {
+    "text": "Music Room",
+    "style": "menu"
+  },
+  {
+    "text": "Extra Start",
+    "style": "menu"
+  },
+  {
+    "text": "UNBOUND",
+    "style": "option"
+  },
+  {
+    "text": "Quick Info",
+    "style": "option"
+  },
+  {
+    "text": "Controls",
+    "style": "menu"
+  },
+  {
+    "text": "Resume",
+    "style": "menu"
+  },
+  {
+    "text": "Normal",
+    "style": "option"
+  },
+  {
+    "text": "Lunatic",
+    "style": "option"
+  },
+  {
+    "text": "Paused",
+    "style": "menu"
+  },
+  {
+    "text": "Bottom",
+    "style": "option"
+  },
+  {
+    "text": "32Bits",
+    "style": "option"
+  },
+  {
+    "text": "16Bits",
+    "style": "option"
+  },
+  {
+    "text": "Marisa",
+    "style": "option"
+  },
+  {
+    "text": "Sound",
+    "style": "option"
+  },
+  {
+    "text": "Middle",
+    "style": "option"
+  },
+  {
+    "text": "100%",
+    "style": "option"
+  },
+  {
+    "text": "Reimu",
+    "style": "option"
+  },
+  {
+    "text": "Pause",
+    "style": "option"
+  },
+  {
+    "text": "Focus",
+    "style": "option"
+  },
+  {
+    "text": "Score",
+    "style": "menu"
+  },
+  {
+    "text": "Bomb",
+    "style": "option"
+  },
+  {
+    "text": "Extra",
+    "style": "option"
+  },
+  {
+    "text": "Down",
+    "style": "option"
+  },
+  {
+    "text": "Start",
+    "style": "menu"
+  },
+  {
+    "text": "Back",
+    "style": "option"
+  },
+  {
+    "text": "Hard",
+    "style": "option"
+  },
+  {
+    "text": "10%",
+    "style": "option"
+  },
+  {
+    "text": "20%",
+    "style": "option"
+  },
+  {
+    "text": "30%",
+    "style": "option"
+  },
+  {
+    "text": "40%",
+    "style": "option"
+  },
+  {
+    "text": "50%",
+    "style": "option"
+  },
+  {
+    "text": "60%",
+    "style": "option"
+  },
+  {
+    "text": "70%",
+    "style": "option"
+  },
+  {
+    "text": "80%",
+    "style": "option"
+  },
+  {
+    "text": "90%",
+    "style": "option"
+  },
+  {
+    "text": "WAV",
+    "style": "option"
+  },
+  {
+    "text": "BGM",
+    "style": "option"
+  },
+  {
+    "text": "Shot",
+    "style": "option"
+  },
+  {
+    "text": "MIDI",
+    "style": "option"
+  },
+  {
+    "text": "SFX",
+    "style": "option"
+  },
+  {
+    "text": "PoC",
+    "style": "option"
+  },
+  {
+    "text": "Left",
+    "style": "option"
+  },
+  {
+    "text": "Yes",
+    "style": "menu"
+  },
+  {
+    "text": "0%",
+    "style": "option"
+  },
+  {
+    "text": "Off",
+    "style": "option"
+  },
+  {
+    "text": "No",
+    "style": "menu"
+  },
+  {
+    "text": "On",
+    "style": "option"
+  },
+  {
+    "text": "0",
+    "style": "option"
+  },
+  {
+    "text": "3",
+    "style": "option"
+  },
+  {
+    "text": "5",
+    "style": "option"
+  },
+  {
+    "text": "6",
+    "style": "option"
+  },
+  {
+    "text": "8",
+    "style": "option"
+  },
+  {
+    "text": "9",
+    "style": "option"
+  },
+  {
+    "text": "1",
+    "style": "option"
+  },
+  {
+    "text": "2",
+    "style": "option"
+  },
+  {
+    "text": "4",
+    "style": "option"
+  },
+  {
+    "text": "7",
+    "style": "option"
+  },
+  {
+    "text": "Screen Alignment",
+    "style": "row"
+  },
+  {
+    "text": "Max Power Only",
+    "style": "row"
+  },
+  {
+    "text": "Previous Page",
+    "style": "row"
+  },
+  {
+    "text": "Toggle Focus",
+    "style": "row"
+  },
+  {
+    "text": "Toggle Fire",
+    "style": "row"
+  },
+  {
+    "text": "Key Config",
+    "style": "row"
+  },
+  {
+    "text": "Next Page",
+    "style": "row"
+  },
+  {
+    "text": "Alignment",
+    "style": "row"
+  },
+  {
+    "text": "Top Only",
+    "style": "row"
+  },
+  {
+    "text": "Graphic",
+    "style": "row"
+  },
+  {
+    "text": "Always",
+    "style": "row"
+  },
+  {
+    "text": "Player",
+    "style": "row"
+  },
+  {
+    "text": "Right",
+    "style": "row"
+  },
+  {
+    "text": "Split",
+    "style": "row"
+  },
+  {
+    "text": "Skip",
+    "style": "row"
+  },
+  {
+    "text": "Top",
+    "style": "row"
+  },
+  {
+    "text": "Easy",
+    "style": "row"
+  },
+  {
+    "text": "Up",
+    "style": "row"
+  },
+  {
+    "text": "3DS Version 1.1",
+    "style": "row"
+  },
+  {
+    "text": "Reset Defaults",
+    "style": "row"
+  },
+  {
+    "text": "D-PAD DOWN",
+    "style": "button"
+  },
+  {
+    "text": "D-PAD RIGHT",
+    "style": "button"
+  },
+  {
+    "text": "Press Button",
+    "style": "row"
+  },
+  {
+    "text": "FPS Counter",
+    "style": "row"
+  },
+  {
+    "text": "Screen Mode",
+    "style": "row"
+  },
+  {
+    "text": "Focus Hitbox",
+    "style": "row"
+  },
+  {
+    "text": "D-PAD LEFT",
+    "style": "button"
+  },
+  {
+    "text": "UNBOUND",
+    "style": "row"
+  },
+  {
+    "text": "D-PAD UP",
+    "style": "button"
+  },
+  {
+    "text": "Quick Info",
+    "style": "row"
+  },
+  {
+    "text": "SELECT",
+    "style": "button"
+  },
+  {
+    "text": "START",
+    "style": "button"
+  },
+  {
+    "text": "Normal",
+    "style": "row"
+  },
+  {
+    "text": "Lunatic",
+    "style": "row"
+  },
+  {
+    "text": "32Bits",
+    "style": "row"
+  },
+  {
+    "text": "16Bits",
+    "style": "row"
+  },
+  {
+    "text": "Bottom",
+    "style": "row"
+  },
+  {
+    "text": "Marisa",
+    "style": "row"
+  },
+  {
+    "text": "D-PAD",
+    "style": "button"
+  },
+  {
+    "text": "100%",
+    "style": "row"
+  },
+  {
+    "text": "Sound",
+    "style": "row"
+  },
+  {
+    "text": "Middle",
+    "style": "row"
+  },
+  {
+    "text": "Reimu",
+    "style": "row"
+  },
+  {
+    "text": "Pause",
+    "style": "row"
+  },
+  {
+    "text": "Bomb",
+    "style": "row"
+  },
+  {
+    "text": "Down",
+    "style": "row"
+  },
+  {
+    "text": "Extra",
+    "style": "row"
+  },
+  {
+    "text": "Back",
+    "style": "row"
+  },
+  {
+    "text": "Hard",
+    "style": "row"
+  },
+  {
+    "text": "10%",
+    "style": "row"
+  },
+  {
+    "text": "20%",
+    "style": "row"
+  },
+  {
+    "text": "30%",
+    "style": "row"
+  },
+  {
+    "text": "40%",
+    "style": "row"
+  },
+  {
+    "text": "50%",
+    "style": "row"
+  },
+  {
+    "text": "60%",
+    "style": "row"
+  },
+  {
+    "text": "70%",
+    "style": "row"
+  },
+  {
+    "text": "80%",
+    "style": "row"
+  },
+  {
+    "text": "90%",
+    "style": "row"
+  },
+  {
+    "text": "WAV",
+    "style": "row"
+  },
+  {
+    "text": "BGM",
+    "style": "row"
+  },
+  {
+    "text": "Shot",
+    "style": "row"
+  },
+  {
+    "text": "SFX",
+    "style": "row"
+  },
+  {
+    "text": "MIDI",
+    "style": "row"
+  },
+  {
+    "text": "PoC",
+    "style": "row"
+  },
+  {
+    "text": "Left",
+    "style": "row"
+  },
+  {
+    "text": "Off",
+    "style": "row"
+  },
+  {
+    "text": "0%",
+    "style": "row"
+  },
+  {
+    "text": "On",
+    "style": "row"
+  },
+  {
+    "text": "A",
+    "style": "button"
+  },
+  {
+    "text": "0",
+    "style": "row"
+  },
+  {
+    "text": "3",
+    "style": "row"
+  },
+  {
+    "text": "6",
+    "style": "row"
+  },
+  {
+    "text": "8",
+    "style": "row"
+  },
+  {
+    "text": "9",
+    "style": "row"
+  },
+  {
+    "text": "B",
+    "style": "button"
+  },
+  {
+    "text": "R",
+    "style": "button"
+  },
+  {
+    "text": "Focus",
+    "style": "row"
+  },
+  {
+    "text": "2",
+    "style": "row"
+  },
+  {
+    "text": "5",
+    "style": "row"
+  },
+  {
+    "text": "7",
+    "style": "row"
+  },
+  {
+    "text": "X",
+    "style": "button"
+  },
+  {
+    "text": "Y",
+    "style": "button"
+  },
+  {
+    "text": "L",
+    "style": "button"
+  },
+  {
+    "text": "1",
+    "style": "row"
+  },
+  {
+    "text": "4",
+    "style": "row"
+  },
+  {
+    "text": "A: Change   B: Save   SELECT: Unbind",
+    "style": "help"
+  },
+  {
+    "text": ">",
+    "style": "help"
+  },
+  {
+    "text": "Player Sprites",
+    "style": "content"
+  },
+  {
+    "text": "Gameplay",
+    "style": "content"
+  },
+  {
+    "text": "Language",
+    "style": "content"
+  },
+  {
+    "text": "Original",
+    "style": "content"
+  },
+  {
+    "text": "Options",
+    "style": "content"
+  },
+  {
+    "text": "English",
+    "style": "content"
+  },
+  {
+    "text": "Display",
+    "style": "content"
+  },
+  {
+    "text": "日本語",
+    "style": "content"
+  },
+  {
+    "text": "Sound Set",
+    "style": "content"
+  },
+  {
+    "text": "Retexture",
+    "style": "content"
+  },
+  {
+    "text": "Boss Bar",
+    "style": "content"
+  },
+  {
+    "text": "Content",
+    "style": "content"
+  },
+  {
+    "text": "Audio",
+    "style": "content"
+  },
+  {
+    "text": "PCB",
+    "style": "content"
+  },
+  {
+    "text": "New",
+    "style": "content"
+  },
+  {
+    "text": "Old",
+    "style": "content"
+  },
+  {
+    "text": "OG",
+    "style": "content"
+  },
+  {
+    "text": "SA",
+    "style": "content"
+  },
+  {
+    "text": "IN",
+    "style": "content"
+  }
+]

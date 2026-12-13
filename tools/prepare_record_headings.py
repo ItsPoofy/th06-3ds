@@ -1,12 +1,14 @@
 """Render records and replay labels with the shared menu label renderer."""
+from label_ids import declarations
+from ui_text_styles import STYLES
 from pathlib import Path
 import sys
 from PIL import Image, ImageFont
 from render_ui_label import render_label, mask_for
 
 ROOT = Path(__file__).resolve().parent.parent
-TITLE_SIZE = 19
-SUBTITLE_SIZE = 8
+TITLE_SIZE = STYLES['records_title'].size
+SUBTITLE_SIZE = STYLES['records_subtitle'].size
 RED = [(255, 255, 255), (255, 242, 242), (255, 205, 205), (255, 170, 170)]
 LABELS = [
     ('records', 'Dreamy Records', '夢の記録', TITLE_SIZE, RED),
@@ -14,7 +16,8 @@ LABELS = [
     ('replay-title', 'Replays', 'リプレイ', TITLE_SIZE, RED),
     ('replay-subtitle', 'Look at these elegant replays!', '瀟洒なるリプレイを見よう！', SUBTITLE_SIZE, [(255, 255, 255)]),
     ('play-replay', 'Play this replay?', 'リプレイを再生しますか？', 18, None),
-    ('save', 'Do you want to save this replay?', 'リプレイを保存しますか？', 15, None),
+    ('save', 'Do you want to save', 'リプレイを', 22, None),
+    ('save-replay', 'this replay?', '保存しますか？', 22, None),
     ('overwrite', 'Is it alright to overwrite?', '上書きしてもよろしいですか？', 15, None),
     ('continue-error1', 'Replay cannot be saved', 'コンティニューしたため', 15, RED),
     ('continue-error2', 'as a result of continuing.', 'リプレイを保存できません', 15, RED),
@@ -37,8 +40,8 @@ REPLAY_LABELS = [
     ('replay-play', 'Play', '再生', 15, 'copy:play'),
     ('replay-back', 'Back', '戻る', 15, 'copy:back'),
     ('replay-confirm', 'Play this replay?', 'リプレイを再生しますか？', 22, None),
-    ('replay-yes', 'Yes', 'はい', 15, None),
-    ('replay-no', 'No', 'いいえ', 15, None),
+    ('replay-yes', 'Yes', 'はい', 22, None),
+    ('replay-no', 'No', 'いいえ', 22, None),
 ]
 for index, (english, japanese) in enumerate((('Reimu - Spirit Sign', '霊夢 - 霊符'),
                                            ('Reimu - Dream Sign', '霊夢 - 夢符'),
@@ -58,7 +61,7 @@ def label_profile(name):
     import re
     import numpy as np
     header = (ROOT/'assets/records_labels.hpp').read_text(encoding='utf-8')
-    x, y, height, width, _ = map(int, re.search(r'\{"'+name+r'",(\d+),(\d+),(\d+),(\d+),(\d+)\}', header).groups())
+    x, y, height, width, _ = map(int, re.search(r'\{"'+name+r'",(\d+),(\d+),(\d+),(\d+),(\d+)(?:,[^}]*)?\}', header).groups())
     pixels = np.asarray(Image.open(ROOT/'tools/converter/resources/records-en.png').convert('RGBA'))[y:y+height, x:x+width]
     profile = []
     for row in pixels:
@@ -98,27 +101,27 @@ def prepare(font, title01):
             import re
             source = profile.removeprefix('copy:')
             header = (ROOT/'assets/records_labels.hpp').read_text(encoding='utf-8')
-            gx, gy, gh, ew, jw = map(int, re.search(r'\{"'+source+r'",(\d+),(\d+),(\d+),(\d+),(\d+)\}', header).groups())
+            gx, gy, gh, ew, jw = map(int, re.search(r'\{"'+source+r'",(\d+),(\d+),(\d+),(\d+),(\d+)(?:,[^}]*)?\}', header).groups())
             images = [Image.open(ROOT/f'tools/converter/resources/records-{language}.png').convert('RGBA').crop((gx, gy, gx+width, gy+gh))
                       for language, width in (('en', ew), ('jp', jw))]
-            divisor = 2
+            divisor = 1
         elif isinstance(profile, str) and profile.startswith('summary:'):
             from prepare_records_ui import board_style, board_label, BOARD_LABELS, BOTTOM_SCALE
             geometry, colors = board_style(title01.parent.parent, font)
             hue = BOARD_LABELS[profile.removeprefix('summary:')][2]
             images = [board_label(text, font, geometry, colors, title01, hue, BOTTOM_SCALE) for text in (english, japanese)]
-            divisor = 2
+            divisor = 1
         elif profile == 'caption':
             from prepare_records_ui import section_caption
             images = [section_caption(text, font, title01) for text in (english, japanese)]
-            divisor = 2
+            divisor = 1
         else:
             if isinstance(profile, str):
                 profile = label_profile(profile)
             images = [render_label(text, font, title01, size, stroke, padding, profile=profile)[0] for text in (english, japanese)]
         ink = []
         ink_heights = []
-        if divisor == 1:
+        if not isinstance(profile, str):
             font_at_size = ImageFont.truetype(str(font), size, layout_engine=ImageFont.Layout.BASIC)
             for text in (english, japanese):
                 box = mask_for(text, font_at_size, stroke)[1].getbbox()
@@ -152,6 +155,7 @@ def prepare(font, title01):
     for language, sheet in sheets.items():
         sheet.save(ROOT/f'tools/converter/resources/record-headings-{language}.png')
     lines = ['#pragma once', 'namespace CtrRecordHeadingAssets {',
+             *declarations(entry[0] for entry in entries),
              'struct Label {const char* name;int x,y,h,en,jp,enLeft,enTop,enInkWidth,jpLeft,jpTop,jpInkWidth,divisor,enAdvance,jpAdvance,enInkHeight,jpInkHeight;};', 'inline constexpr Label labels[]={']
     lines += ['{"%s",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d},' % entry for entry in entries]
     lines += ['};', '}', '']

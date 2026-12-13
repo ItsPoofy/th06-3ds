@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 from PIL import Image
 from render_ui_label import render_label
+from ui_text_styles import STYLES
 
 ROOT = Path(__file__).resolve().parent.parent
 SECONDS = 10
@@ -20,14 +21,18 @@ def prepare(font, title01):
                     text = f'{verb} in {seconds} second' + ('s' if seconds != 1 else '')
                 else:
                     text = f'{seconds}秒後に' + ('再挑戦します' if retry else '設定画面へ戻ります')
-                texts.append((text, 16, 1))
+                texts.append((text, STYLES['practice_countdown'].size, STYLES['practice_countdown'].stroke))
     choice_start = len(texts)
     for text in ('Retry Spell Card', 'Return to Practice', 'Return to Title', 'スペルカード再挑戦', '練習設定へ戻る', 'タイトルへ戻る'):
-        texts.append((text, 22, 2))
+        texts.append((text, STYLES['practice_action'].size, STYLES['practice_action'].stroke))
     x = y = row_height = 0
     for text, size, stroke in texts:
         tile, _, _ = render_label(text, font, title01, size, stroke, 2)
-        if tile.width > sheet.width:
+        max_width = 190 if len(labels) < choice_start else 280
+        while tile.width > max_width and size > 8:
+            size -= 1
+            tile, _, _ = render_label(text, font, title01, size, stroke, 2)
+        if tile.width > max_width:
             raise ValueError('Completion label exceeds its atlas width')
         if x + tile.width > sheet.width:
             x = 0

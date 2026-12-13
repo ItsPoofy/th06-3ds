@@ -12,50 +12,8 @@ void IPbg3Parser::Reset()
 
 u32 IPbg3Parser::ReadVarInt()
 {
-    u32 res = 0;
-    i32 varintHdr = 0;
-
-    if (this->ReadBit())
-    {
-        varintHdr = 2;
-    }
-    if (this->ReadBit())
-    {
-        varintHdr |= 1;
-    }
-
-    u32 intLen;
-    switch (varintHdr)
-    {
-    case 0:
-        intLen = 0x80;
-        break;
-    case 1:
-        intLen = 0x8000;
-        break;
-    case 2:
-        intLen = 0x800000;
-        break;
-    case 3:
-        intLen = 0x80000000;
-        break;
-    default:
-        // TODO: There's probably a way to match without goto, but
-        // I can't figure it out... a simple `return 0;` won't share
-        // the function epilogue with the other return res.
-        goto end;
-    }
-
-    do
-    {
-        if (this->ReadBit())
-        {
-            res |= intLen;
-        }
-        intLen >>= 1;
-    } while (intLen != 0);
-end:
-    return res;
+    const u32 byteCount = ReadInt(2) + 1;
+    return ReadInt(byteCount * 8);
 }
 
 u32 IPbg3Parser::ReadMagic()
