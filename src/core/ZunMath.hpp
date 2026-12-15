@@ -5,6 +5,9 @@
 #include <cmath>
 #include <cstring>
 #include <bit>
+#ifdef __3DS__
+#include <touhou_ctr/PixelMath.hpp>
+#endif
 inline u32 BitCeil(u32 n)
 {
     return std::bit_ceil(n);
@@ -364,14 +367,27 @@ struct ZunViewport
 
 inline void fsincos_wrapper(f32 *out_sine, f32 *out_cosine, f32 angle)
 {
+#ifdef __3DS__
+    // Same sinf and cosf results, cached by angle.
+    const auto rotation = TouhouCtr::RotationFor(angle);
+    *out_sine = rotation.sine;
+    *out_cosine = rotation.cosine;
+#else
     *out_sine = std::sin(angle);
     *out_cosine = std::cos(angle);
+#endif
 }
 
 inline void sincosmul(ZunVec3 *out_vel, f32 input, f32 multiplier)
 {
+#ifdef __3DS__
+    const auto rotation = TouhouCtr::RotationFor(input);
+    out_vel->x = rotation.cosine * multiplier;
+    out_vel->y = rotation.sine * multiplier;
+#else
     out_vel->x = std::cos(input) * multiplier;
     out_vel->y = std::sin(input) * multiplier;
+#endif
 }
 
 inline f32 invertf(f32 x)

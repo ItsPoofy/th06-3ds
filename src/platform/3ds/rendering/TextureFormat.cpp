@@ -1,7 +1,7 @@
 #include "platform/3ds/rendering/TextureFormat.hpp"
 #include "platform/3ds/rendering/CtrRenderer.hpp"
 #include "core/GameWindow.hpp"
-#include "platform/3ds/rendering/TiledTexture.hpp"
+#include <touhou_ctr/TiledTexture.hpp>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -92,7 +92,7 @@ bool CtrTexture::Load(const char *path, C3D_Tex &texture, u32 &width, u32 &heigh
 
 void CtrTexture::WritePixel(C3D_Tex &texture, unsigned x, unsigned y, u8 red, u8 green, u8 blue, u8 alpha)
 {
-    auto *pixel = static_cast<u8 *>(texture.data) + TexelOffset(x, y, texture.width) * BytesPerPixel(texture.fmt);
+    auto *pixel = static_cast<u8 *>(texture.data) + TouhouCtr::TexelOffset(x, y, texture.width) * BytesPerPixel(texture.fmt);
     u16 packed;
     switch (texture.fmt)
     {

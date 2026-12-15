@@ -2,6 +2,7 @@
 #include "platform/3ds/system/Runtime.hpp"
 #endif
 #ifdef __3DS__
+#include <vector>
 #include "platform/3ds/gameplay/StageVisibility.hpp"
 #include "platform/3ds/gameplay/StageDepth.hpp"
 #include "platform/3ds/rendering/CtrRenderer.hpp"
@@ -22,6 +23,10 @@
 #include <algorithm>
 #ifdef __3DS__
 #include "graphics/TextHelper.hpp"
+#endif
+
+#ifdef __3DS__
+static std::vector<AnmManager::StageQuad> stageTransforms;
 #endif
 
 static ChainElem g_StageCalcChain;
@@ -498,6 +503,8 @@ ZunResult Stage::LoadStageData(const char *anmpath, const char *stdpath)
         }
     }
 #ifdef __3DS__
+    stageTransforms.clear();
+    stageTransforms.resize(this->quadCount);
     CtrStageDepth::Prepare(*this);
     CtrRuntime::LoadingCheckpoint("background ready", g_GameManager.currentStage);
 #endif
@@ -523,6 +530,11 @@ ZunResult Stage::UpdateObjects()
             while (0 <= objQuad->type)
             {
                 vm = &this->quadVms[objQuad->vmIdx];
+#ifdef __3DS__
+                // Any tile in this object can change run boundaries. Invalidate
+                // every possible run start before advancing the animation.
+                stageTransforms[objQuad->vmIdx].count = 0;
+#endif
                 switch (objQuad->type)
                 {
                 case 0:
@@ -591,7 +603,7 @@ ZunResult Stage::RenderObjects(i32 zLevel)
         if (!frustum.Visible(ZunVec3(obj->position.x + instance->position.x - this->position.x,
                                      -(obj->position.y + instance->position.y - this->position.y),
                                      obj->position.z + instance->position.z - this->position.z),
-                             ZunVec3(obj->size.x, obj->size.y, obj->size.z)))
+                             ZunVec3(obj->size.x, obj->size.y, obj->size.z), entry.rejectPlane))
             continue;
         {
             const float nextBias = entry.depthBias;
@@ -700,17 +712,25 @@ ZunResult Stage::RenderObjects(i32 zLevel)
             switch (curQuad->type)
             {
             case 0:
+            {
+#ifdef __3DS__
+                const unsigned index = curQuad->vmIdx;
+                const auto *next = g_AnmManager->DrawStageRun(curQuad, curQuadVm, stageTransforms.data() + index,
+                                                              stageTransforms.size() - index, instance->position,
+                                                              this->position);
+                if (next)
+                {
+                    curQuad = next;
+                    continue;
+                }
+#endif
                 curQuadVm->pos.x = curQuad->position.x + instance->position.x - this->position.x;
                 curQuadVm->pos.y = curQuad->position.y + instance->position.y - this->position.y;
                 curQuadVm->pos.z = curQuad->position.z + instance->position.z - this->position.z;
                 if (curQuad->size.x != 0.0f)
-                {
                     curQuadVm->scaleX = curQuad->size.x / curQuadVm->sprite->widthPx;
-                }
                 if (curQuad->size.y != 0.0f)
-                {
                     curQuadVm->scaleY = curQuad->size.y / curQuadVm->sprite->heightPx;
-                }
                 if (curQuadVm->autoRotate == 2)
                 {
                     if (curQuad->size.x != 0.0f)
@@ -739,6 +759,7 @@ ZunResult Stage::RenderObjects(i32 zLevel)
                     g_AnmManager->Draw3(curQuadVm);
                 }
                 break;
+            }
             }
             curQuad = (RawStageQuadBasic *)(((u8 *)&curQuad->type) + curQuad->byteSize);
         }

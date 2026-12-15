@@ -12,8 +12,17 @@
 #include "core/ZunColor.hpp"
 #include "core/ZunMath.hpp"
 #include "core/utils.hpp"
+#include "animation/CopyAnimation.hpp"
+#ifdef __3DS__
+#include "platform/3ds/rendering/SpriteTransform.hpp"
+#endif
 
 BulletManager g_BulletManager;
+#ifdef __3DS__
+// Keep construction outside the draw loop. A function-local array of
+// ZunVec2 objects requires an ARM memory barrier on every lookup.
+static CtrSpriteTransform::BulletShape g_BulletShapes[BulletManager::Capacity]{};
+#endif
 static ChainElem g_BulletManagerCalcChain;
 static ChainElem g_BulletManagerDrawChain;
 static const u32 g_EffectsColorWithTextureBlending[28] = {
@@ -132,6 +141,23 @@ void BulletManager::ReleaseBullet(unsigned index)
     memset(reinterpret_cast<u8 *>(&bullets[index]) + start, 0, sizeof(Bullet) - start);
 }
 
+static void SelectBulletFrame(AnmVm &vm, int offset)
+{
+    // A fresh template already has the identity matrix scaled to the
+    // sprite. Color variants with identical dimensions use that same matrix.
+    const auto index = vm.activeSpriteIndex + offset;
+    const auto &frame = g_AnmManager->sprites[index];
+    const auto *base = vm.sprite;
+    if (base && frame.sourceFileIndex >= 0 && frame.widthPx == base->widthPx && frame.heightPx == base->heightPx &&
+        frame.textureWidth == base->textureWidth && frame.textureHeight == base->textureHeight)
+    {
+        vm.activeSpriteIndex = index;
+        vm.sprite = &frame;
+        return;
+    }
+    g_AnmManager->SetActiveSprite(&vm, index);
+}
+
 u32 BulletManager::SpawnSingleBullet(const EnemyBulletShooter *bulletProps, i32 bulletIdx1, i32 bulletIdx2, f32 angle)
 {
     Bullet *bullet = AllocateBullet();
@@ -203,7 +229,7 @@ u32 BulletManager::SpawnSingleBullet(const EnemyBulletShooter *bulletProps, i32 
     bullet->spriteOffset = bulletProps->spriteOffset;
     const auto &type = bulletTypeTemplates[bulletProps->sprite];
     auto &sprites = bullet->sprites;
-    sprites.spriteBullet = type.spriteBullet;
+    CopyAnimation(sprites.spriteBullet, type.spriteBullet);
     sprites.grazeSize = type.grazeSize;
     sprites.bulletHeight = type.bulletHeight;
 #ifdef __3DS__
@@ -213,30 +239,29 @@ u32 BulletManager::SpawnSingleBullet(const EnemyBulletShooter *bulletProps, i32 
 
     if (bullet->exFlags & 2)
     {
-        sprites.effect = type.spriteSpawnEffectFast;
+        CopyAnimation(sprites.effect, type.spriteSpawnEffectFast);
         bullet->state = 2;
     }
     else if (bullet->exFlags & 4)
     {
-        sprites.effect = type.spriteSpawnEffectNormal;
+        CopyAnimation(sprites.effect, type.spriteSpawnEffectNormal);
         bullet->state = 3;
     }
     else if (bullet->exFlags & 8)
     {
-        sprites.effect = type.spriteSpawnEffectSlow;
+        CopyAnimation(sprites.effect, type.spriteSpawnEffectSlow);
         bullet->state = 4;
     }
     if (bullet->state != 1)
     {
         const auto offset = EffectOffset(sprites.spriteBullet, bulletProps->spriteOffset);
-        g_AnmManager->SetActiveSprite(&sprites.effect, sprites.effect.activeSpriteIndex + offset);
+        SelectBulletFrame(sprites.effect, offset);
     }
 
-    g_AnmManager->SetActiveSprite(&sprites.spriteBullet,
-                                  sprites.spriteBullet.activeSpriteIndex + bulletProps->spriteOffset);
-    sprites.cancel = type.spriteSpawnEffectDonut;
+    SelectBulletFrame(sprites.spriteBullet, bulletProps->spriteOffset);
+    CopyAnimation(sprites.cancel, type.spriteSpawnEffectDonut);
     const auto cancelOffset = EffectOffset(sprites.spriteBullet, bulletProps->spriteOffset);
-    g_AnmManager->SetActiveSprite(&sprites.cancel, sprites.cancel.activeSpriteIndex + cancelOffset);
+    SelectBulletFrame(sprites.cancel, cancelOffset);
 
     if (bullet->exFlags & 0x10)
     {
@@ -587,11 +612,6 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
         return CHAIN_CALLBACK_RESULT_CONTINUE;
     }
 
-#ifdef __3DS__
-    // Player's bomb update has finished; these regions remain unchanged
-    // throughout this bullet pass. Compute each active bound only once.
-    g_Player.bombCollisionBounds.Prepare(g_Player.bombProjectiles);
-#endif
     g_ItemManager.OnUpdate();
     i32 activeBulletCount = 0;
     ActiveSlots slots(mgr->occupied);
@@ -848,7 +868,8 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
                     }
                 }
             }
-            g_AnmManager->ExecuteScript(&curBullet->sprites.spriteBullet);
+            if (curBullet->sprites.spriteBullet.currentInstruction)
+                g_AnmManager->ExecuteScript(&curBullet->sprites.spriteBullet);
             break;
         case 5:
             curBullet->pos += curBullet->velocity / 2.0f * g_Supervisor.effectiveFramerateMultiplier;
@@ -1058,7 +1079,7 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
     if (g_Supervisor.hasD3dHardwareVertexProcessing)
         mgr->drawOrder.Each([&](unsigned index) { BulletManager::DrawBullet(&mgr->bullets[index]); });
     else
-        mgr->drawOrder.Each([&](unsigned index) { BulletManager::DrawBulletNoHwVertex(&mgr->bullets[index]); });
+        mgr->DrawBulletRuns();
 #else
     if (g_Supervisor.hasD3dHardwareVertexProcessing)
     {
@@ -1129,7 +1150,7 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
 
             if (curBullet2->sprites.bulletHeight > 16)
             {
-                BulletManager::DrawBulletNoHwVertex(curBullet2);
+                BulletManager::DrawBulletNoHwVertex(curBullet2, idx);
             }
         }
 
@@ -1144,7 +1165,7 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
                 (curBullet2->sprites.spriteBullet.anmFileIndex == ANM_SCRIPT_BULLET3_RING_BALL ||
                  curBullet2->sprites.spriteBullet.anmFileIndex == ANM_SCRIPT_BULLET3_BALL))
             {
-                BulletManager::DrawBulletNoHwVertex(curBullet2);
+                BulletManager::DrawBulletNoHwVertex(curBullet2, idx);
             }
         }
 
@@ -1159,7 +1180,7 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
                 curBullet2->sprites.spriteBullet.anmFileIndex != ANM_SCRIPT_BULLET3_RING_BALL &&
                 curBullet2->sprites.spriteBullet.anmFileIndex != ANM_SCRIPT_BULLET3_BALL)
             {
-                BulletManager::DrawBulletNoHwVertex(curBullet2);
+                BulletManager::DrawBulletNoHwVertex(curBullet2, idx);
             }
         }
 
@@ -1172,7 +1193,7 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
 
             if (curBullet2->sprites.bulletHeight == 8)
             {
-                BulletManager::DrawBulletNoHwVertex(curBullet2);
+                BulletManager::DrawBulletNoHwVertex(curBullet2, idx);
             }
         }
     }
@@ -1201,7 +1222,7 @@ void BulletManager::DrawBullet(Bullet *bullet)
     g_AnmManager->Draw2(anmVm);
 }
 
-void BulletManager::DrawBulletNoHwVertex(Bullet *bullet)
+static AnmVm *PrepareBulletSprite(Bullet *bullet)
 {
     AnmVm *anmVm = &bullet->DrawSprite();
 
@@ -1215,8 +1236,78 @@ void BulletManager::DrawBulletNoHwVertex(Bullet *bullet)
         anmVm->rotation.z = (ZUN_PI / 2.0f) - bullet->angle;
     }
 
-    g_AnmManager->Draw(anmVm);
+    return anmVm;
 }
+
+#ifdef __3DS__
+void BulletManager::DrawBulletRuns()
+{
+    // Leave a margin for the rotated half-pixel offset and center rounding.
+    // Boundary sprites still take the exact four-corner clipping path.
+    const auto &view = g_Supervisor.viewport;
+    const float left = view.x + 2.f;
+    const float right = view.x + view.width - 2.f;
+    const float top = view.y + 2.f;
+    const float bottom = view.y + view.height - 2.f;
+    const bool buffered = !(g_Supervisor.cfg.opts & (1u << GCOS_DONT_USE_VERTEX_BUF));
+    const AnmVm *first = nullptr;
+    ZunVec3 positions[64];
+    AnmManager::RotatedBullet rotatedBullets[std::size(positions)];
+    bool rotating = false;
+    unsigned count = 0;
+    const auto flush = [&] {
+        if (!count)
+            return;
+        if (rotating)
+            g_AnmManager->DrawRotatedRun(rotatedBullets, count);
+        else
+            g_AnmManager->DrawRepeatedSprite(first, positions, count);
+        count = 0;
+    };
+
+    drawOrder.Each([&](unsigned index) {
+        auto *vm = PrepareBulletSprite(&bullets[index]);
+        const bool rotated = vm->rotation.z != 0;
+        if (buffered && vm->flags.isVisible && vm->flags.flag1 && !vm->flags.anchor && (vm->color >> 24) &&
+            vm->pos.x >= left && vm->pos.x <= right && vm->pos.y >= top && vm->pos.y <= bottom)
+        {
+            if (count)
+            {
+                const bool compatible = rotated ? vm->sprite->sourceFileIndex == first->sprite->sourceFileIndex
+                                                : vm->sprite == first->sprite && vm->scaleX == first->scaleX &&
+                                                      vm->scaleY == first->scaleY;
+                if (!compatible || rotating != rotated || vm->color != first->color ||
+                    !vm->flags.SameDrawState(first->flags))
+                    flush();
+            }
+            if (!count)
+            {
+                first = vm;
+                rotating = rotated;
+            }
+            if (rotated)
+                rotatedBullets[count] = {vm, &g_BulletShapes[index]};
+            else
+                positions[count] = vm->pos;
+            ++count;
+            if (count == std::size(positions))
+                flush();
+            return;
+        }
+        flush();
+        if (rotated)
+            g_AnmManager->DrawRotatedBullet(vm, g_BulletShapes[index]);
+        else
+            g_AnmManager->DrawNoRotation(vm);
+    });
+    flush();
+}
+#else
+void BulletManager::DrawBulletNoHwVertex(Bullet *bullet, unsigned index)
+{
+    g_AnmManager->Draw(PrepareBulletSprite(bullet));
+}
+#endif
 
 ZunResult BulletManager::AddedCallback(BulletManager *mgr)
 {
@@ -1235,6 +1326,9 @@ ZunResult BulletManager::AddedCallback(BulletManager *mgr)
         }
     }
 
+#ifdef __3DS__
+    g_ItemManager.PrepareSprites();
+#endif
     for (idx = 0; idx < 10; idx++)
     {
         g_AnmManager->SetAndExecuteScriptIdx(&mgr->bulletTypeTemplates[idx].spriteBullet,

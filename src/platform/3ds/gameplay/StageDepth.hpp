@@ -8,6 +8,7 @@ struct LayerInstance
 {
     unsigned index;
     float depthBias;
+    mutable unsigned rejectPlane = 0;
 };
 
 void Prepare(const Stage &stage);

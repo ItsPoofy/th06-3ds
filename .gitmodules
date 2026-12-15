@@ -1,0 +1,3 @@
+[submodule "external/touhou-3ds-renderer"]
+	path = external/touhou-3ds-renderer
+	url = ../touhou-3ds-renderer.git

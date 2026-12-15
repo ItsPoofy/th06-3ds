@@ -237,6 +237,21 @@ bool isUTF8Encoded(const char *string)
 #undef UTF8_2NDBYTE_PREFIX
 }
 
+static void DrawBlackShadow(const SDL_Surface &title, SDL_Surface &scratch, int x, int y)
+{
+    // The scratch buffer was cleared to transparent black. Only coverage changes.
+    const int left = std::max(0, -x);
+    const int right = std::min(title.w, scratch.w - x);
+    const int rows = std::min(title.h, scratch.h - y);
+    for (int row = 0; row < rows; row++)
+    {
+        const auto *source = static_cast<const u8 *>(title.pixels) + row * title.pitch;
+        auto *destination = static_cast<u8 *>(scratch.pixels) + (row + y) * scratch.pitch;
+        for (int column = left; column < right; column++)
+            destination[(column + x) * 4 + 3] = source[column * 4 + 3];
+    }
+}
+
 void SurfaceOverwriteBlend(SDL_Surface *srcSurface, SDL_Surface *dstSurface, i32 x)
 {
     // Source surface is A8R8G8B8
@@ -300,9 +315,10 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
     g_Font = FontAtSize(fontHeight * 2, role);
     if (!g_Font)
         return;
+    const bool singleLineTitle = role == FontRole::SpellTitle || role == FontRole::RecordTitle;
 #ifdef __3DS__
     const bool english = TranslatedTypography();
-    const bool twoRows = balanceSeparator && (CtrSettings::English() || forceWrap) && role != FontRole::SpellTitle &&
+    const bool twoRows = balanceSeparator && (CtrSettings::English() || forceWrap) && !singleLineTitle &&
                          !(english && role == FontRole::MusicTitle);
 #else
     const bool english = false;
@@ -323,7 +339,7 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
     // Plain lines are drawn at xPos and, with the shadow, must end inside the sprite.
     const bool plainLine = !balanceSeparator && !fittedLine;
     const int plainWidth = (spriteWidth - xPos) * 2 - 3;
-    if (role == FontRole::SpellTitle)
+    if (singleLineTitle)
         regularText = CondenseToWidth(regularText, captionWidth);
     else if (plainLine)
         regularText = CondenseToWidth(regularText, plainWidth);
@@ -367,7 +383,13 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
 
     SDL_FillRect(g_TextBufferSurface, nullptr, 0);
 
-    if (!outlined && shadowColor != COLOR_WHITE)
+    if (!outlined && singleLineTitle && shadowColor == 0 && regularText &&
+        regularText->format->format == SDL_PIXELFORMAT_RGBA32 && !SDL_MUSTLOCK(regularText) &&
+        !SDL_MUSTLOCK(g_TextBufferSurface))
+    {
+        DrawBlackShadow(*regularText, *g_TextBufferSurface, xPos * 2 + 3, 2);
+    }
+    else if (!outlined && shadowColor != COLOR_WHITE)
     {
         SDL_Surface *shadowText;
 
@@ -385,7 +407,7 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
                                                                          lineHeight, role == FontRole::Dialogue)
                                        : TTF_RenderUTF8_Blended(g_Font, convertedText, sdlShadowColor));
 
-        if (role == FontRole::SpellTitle)
+        if (singleLineTitle)
             shadowText = CondenseToWidth(shadowText, captionWidth);
         else if (plainLine)
             shadowText = CondenseToWidth(shadowText, plainWidth);

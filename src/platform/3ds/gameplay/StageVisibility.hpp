@@ -26,6 +26,11 @@ class Frustum
     }
     bool Visible(ZunVec3 origin, ZunVec3 size) const
     {
+        unsigned rejectPlane = 0;
+        return Visible(origin, size, rejectPlane);
+    }
+    bool Visible(ZunVec3 origin, ZunVec3 size, unsigned &rejectPlane) const
+    {
         const float endX = origin.x + size.x, endY = origin.y - size.y, endZ = origin.z + size.z;
         const float lowX = std::min(origin.x, endX), highX = std::max(origin.x, endX);
         const float lowY = std::min(origin.y, endY), highY = std::max(origin.y, endY);
@@ -33,17 +38,26 @@ class Frustum
         // Evaluate the box's furthest point along each plane normal. This is
         // the same common-plane rejection as eight projected corners, with
         // the camera planes prepared once for the entire stage draw pass.
-        for (const auto &p : planes)
+        // A scrolling instance usually stays behind the same plane for
+        // many frames. Test that plane first against the current camera.
+        for (unsigned i = 0; i < 7; ++i)
         {
+            const unsigned index = i == 0 ? rejectPlane : (i == rejectPlane ? 0 : i);
+            const auto &p = planes[index];
             const float x = p.x * (p.x < 0 ? lowX : highX);
             const float y = p.y * (p.y < 0 ? lowY : highY);
             const float z = p.z * (p.z < 0 ? lowZ : highZ);
             const float maximum = x + y + z + p.w;
+            if (maximum >= 0)
+                continue;
             // Conservative rounding margin keeps edge-touching geometry;
             // it may draw a little extra, but never opens clipping cracks.
             const float margin = (std::abs(x) + std::abs(y) + std::abs(z) + std::abs(p.w) + 1) * 1.e-5f;
             if (maximum < -margin)
+            {
+                rejectPlane = index;
                 return false;
+            }
         }
         return true;
     }

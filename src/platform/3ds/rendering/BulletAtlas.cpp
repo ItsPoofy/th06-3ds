@@ -1,0 +1,104 @@
+#include "platform/3ds/rendering/BulletAtlas.hpp"
+#include "animation/AnmManager.hpp"
+#include "platform/3ds/rendering/TextureFormat.hpp"
+#include <touhou_ctr/TiledTexture.hpp>
+#include <algorithm>
+#include <cstring>
+
+namespace
+{
+// Both original bullet sheets fit in a double-width texture with a one-texel
+// border around each frame. Keep logical sizes for transforms and collisions.
+constexpr unsigned SourceSize = 256;
+constexpr unsigned AtlasWidth = SourceSize * 2;
+
+struct Shelf
+{
+    unsigned x = 0;
+    unsigned y = 0;
+    unsigned height = 0;
+
+    bool Place(unsigned width, unsigned rows)
+    {
+        if (x + width + 2 > AtlasWidth)
+        {
+            x = 0;
+            y += height;
+            height = 0;
+        }
+        height = std::max(height, rows + 2);
+        return y + height <= SourceSize;
+    }
+};
+
+void CopyFrame(const C3D_Tex &source, C3D_Tex &atlas, const AnmLoadedSprite &sprite, const Shelf &shelf)
+{
+    const unsigned bytes = CtrTexture::BytesPerPixel(source.fmt);
+    const int width = int(sprite.widthPx);
+    const int height = int(sprite.heightPx);
+    for (int row = -1; row <= height; ++row)
+    {
+        const unsigned y = int(sprite.startPixelInclusive.y) + std::clamp(row, 0, height - 1);
+        for (int column = -1; column <= width; ++column)
+        {
+            const unsigned x = int(sprite.startPixelInclusive.x) + std::clamp(column, 0, width - 1);
+            const auto from = TouhouCtr::TexelOffset(x, y, SourceSize);
+            const auto to = TouhouCtr::TexelOffset(shelf.x + (column + 1), shelf.y + (row + 1), AtlasWidth);
+            std::memcpy(static_cast<u8 *>(atlas.data) + to * bytes, static_cast<const u8 *>(source.data) + from * bytes,
+                        bytes);
+        }
+    }
+}
+}
+
+void CtrGraphics::PadBulletAtlas(C3D_Tex &texture, const AnmRawEntry &sheet, AnmLoadedSprite *sprites, bool reuse)
+{
+    // Retry keeps the GPU texture but recreates the sprite descriptors.
+    if (sheet.width != SourceSize || sheet.height != SourceSize || texture.height != SourceSize ||
+        texture.width != (reuse ? AtlasWidth : SourceSize) || !CtrTexture::BytesPerPixel(texture.fmt))
+        return;
+
+    const auto frameAt = [&](int index) -> AnmLoadedSprite & {
+        const auto *data = reinterpret_cast<const u8 *>(&sheet) + sheet.spriteOffsets[index];
+        return sprites[reinterpret_cast<const AnmRawSprite *>(data)->id];
+    };
+
+    // Validate the entire layout before replacing any UVs. If the sheet is
+    // unsupported or linear allocation fails, retain the inset source UVs.
+    Shelf layout;
+    for (int i = 0; i < sheet.numSprites; ++i)
+    {
+        const auto &frame = frameAt(i);
+        if (frame.startPixelInclusive.x < 0 || frame.startPixelInclusive.y < 0 || frame.widthPx < 1 ||
+            frame.heightPx < 1 || frame.endPixelInclusive.x > SourceSize || frame.endPixelInclusive.y > SourceSize ||
+            !layout.Place(unsigned(frame.widthPx), unsigned(frame.heightPx)))
+            return;
+        layout.x += unsigned(frame.widthPx) + 2;
+    }
+
+    C3D_Tex atlas{};
+    if (!reuse && !C3D_TexInit(&atlas, AtlasWidth, SourceSize, texture.fmt))
+        return;
+
+    Shelf shelf;
+    for (int i = 0; i < sheet.numSprites; ++i)
+    {
+        auto &frame = frameAt(i);
+        shelf.Place(unsigned(frame.widthPx), unsigned(frame.heightPx));
+        if (!reuse)
+            CopyFrame(texture, atlas, frame, shelf);
+        const float x = shelf.x + 1;
+        const float y = shelf.y + 1;
+        frame.uvStart = {x / AtlasWidth, y / SourceSize};
+        frame.uvEnd = {(x + frame.widthPx) / AtlasWidth, (y + frame.heightPx) / SourceSize};
+        shelf.x += unsigned(frame.widthPx) + 2;
+    }
+    if (!reuse)
+    {
+        C3D_TexSetFilter(&atlas, GPU_LINEAR, GPU_LINEAR);
+        C3D_TexSetWrap(&atlas, GPU_REPEAT, GPU_REPEAT);
+        C3D_TexFlush(&atlas);
+        C3D_TexDelete(&texture);
+        texture = atlas;
+    }
+}

@@ -166,7 +166,7 @@ ChainCallbackResult ResultScreen::OnDraw(ResultScreen *resultScreen)
 
 #ifdef __3DS__
     const bool records = CtrRecordsFlow::Draw(*resultScreen);
-    const bool savingReplay = CtrReplayPanel::Saving(resultScreen->resultScreenState);
+    const bool savingReplay = CtrReplayPanel::Saving(resultScreen->DisplayState());
     const i32 spriteCount = records || savingReplay ? 0 : ARRAY_SIZE_SIGNED(resultScreen->unk_40);
 #else
     const i32 spriteCount = ARRAY_SIZE_SIGNED(resultScreen->unk_40);
@@ -181,7 +181,7 @@ ChainCallbackResult ResultScreen::OnDraw(ResultScreen *resultScreen)
 
     sprite = &resultScreen->unk_40[14];
 #ifdef __3DS__
-    if (sprite->pos.x < 640.0f && !records)
+    if (sprite->pos.x < 640.0f && !records && !savingReplay)
 #else
     if (sprite->pos.x < 640.0f)
 #endif

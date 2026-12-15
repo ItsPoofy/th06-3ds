@@ -15,6 +15,7 @@ list(APPEND CORE_SOURCES src/main.cpp
     src/graphics/ScreenEffect.cpp src/graphics/StageCaptionSurface.cpp)
 add_executable(th06 ${CORE_SOURCES}
     src/platform/3ds/rendering/CtrRenderer.cpp
+    src/platform/3ds/rendering/BulletAtlas.cpp
     src/platform/3ds/rendering/TextureFormat.cpp
     src/platform/3ds/rendering/SceneComposition.cpp
     src/platform/3ds/rendering/MenuLayer.cpp
@@ -85,20 +86,14 @@ add_executable(th06 ${CORE_SOURCES}
     src/platform/3ds/audio/SfxVoices.cpp
     src/platform/3ds/audio/SfxMixer.cpp
     src/platform/3ds/audio/SoundPlayerNdsp.cpp)
-target_include_directories(th06 PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated" "$ENV{DEVKITPRO}/portlibs/3ds/include")
+target_include_directories(th06 PRIVATE src "$ENV{DEVKITPRO}/portlibs/3ds/include")
 target_compile_options(th06 PRIVATE -O3 -ffunction-sections -fdata-sections -fno-strict-aliasing)
 target_link_options(th06 PRIVATE -Wl,--gc-sections -Wl,-Map,th06.map)
 target_link_libraries(th06 PRIVATE SDL2::SDL2main SDL2_image::SDL2_image-static
     SDL2_ttf::SDL2_ttf-static SDL2::SDL2-static citro2d citro3d freetype png bz2 z ctru m)
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
-add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/scene_shader.hpp"
-    COMMAND "${CTR_PICASSO_EXE}" -o "${CMAKE_CURRENT_BINARY_DIR}/scene.shbin"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/3ds/rendering/scene.v.pica"
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_shader.py"
-        "${CMAKE_CURRENT_BINARY_DIR}/scene.shbin" "${CMAKE_CURRENT_BINARY_DIR}/generated/scene_shader.hpp"
-    DEPENDS src/platform/3ds/rendering/scene.v.pica tools/embed_shader.py VERBATIM)
-target_sources(th06 PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/scene_shader.hpp")
+add_subdirectory(external/touhou-3ds-renderer)
+# Sprite colors are swizzled on the CPU (CtrGraphics::SpriteColor).
+touhou_ctr_add_sprite_shader(th06 COLOR rgba)
 ctr_generate_smdh(OUTPUT th06.smdh NAME "Touhou 6" DESCRIPTION "Touhou 6 for the 3DS" AUTHOR "ItsPoofy" ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon.png")
 if(TH06_EMBED_ASSETS)
     get_filename_component(TH06_ASSET_DIR "${TH06_ASSET_DIR}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")

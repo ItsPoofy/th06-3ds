@@ -540,6 +540,7 @@ ChainCallbackResult EnemyManager::OnUpdate(EnemyManager *mgr)
     i32 damage;
     i32 activeEnemyCount;
     bool local_8;
+    Player::DamageSources damageSources;
 
     local_8 = false;
     activeEnemyCount = 0;
@@ -630,7 +631,8 @@ ChainCallbackResult EnemyManager::OnUpdate(EnemyManager *mgr)
 #endif
             )
             {
-                damage = g_Player.CalcDamageToEnemy(&curEnemy->position, &curEnemy->hitboxDimensions, &local_8);
+                damage = g_Player.CalcDamageToEnemy(&curEnemy->position, &curEnemy->hitboxDimensions, &local_8,
+                                                    damageSources);
                 if (70 <= damage)
                 {
                     damage = 70;

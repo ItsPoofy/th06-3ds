@@ -381,7 +381,7 @@ void CtrReplayPanel::ShowSave(const ResultScreen &screen)
     shown.saving = true;
     shown.visible = CtrRecordHeadings::Prepare() && CtrMenuTypeface::Initialize();
     shown.count = 15;
-    shown.state = screen.resultScreenState;
+    shown.state = screen.DisplayState();
     shown.frame = screen.frameTimer;
     shown.cursor = screen.cursor;
     shown.selected = std::clamp(int(screen.replayNumber), 0, 14);
@@ -390,7 +390,7 @@ void CtrReplayPanel::ShowSave(const ResultScreen &screen)
         shown.headers[i] = screen.replays[i];
         std::snprintf(shown.slots[i].data(), shown.slots[i].size(), "%02d", i + 1);
     }
-    if (screen.resultScreenState == RESULT_SCREEN_STATE_WRITING_REPLAY_NAME)
+    if (shown.state == RESULT_SCREEN_STATE_WRITING_REPLAY_NAME)
     {
         auto &preview = shown.headers[shown.selected];
         preview = screen.defaultReplay;

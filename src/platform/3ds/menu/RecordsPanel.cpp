@@ -149,6 +149,8 @@ void CtrRecordsPanel::DrawLabel(CtrRecordsAssets::Id name, float x, float y, uns
 namespace
 {
 constexpr float HeaderX = 40 + CtrRecordsPanel::RankX / 2, HeaderY = 40;
+// The 24px heading sits below the Records subtitle and above the list box.
+constexpr float SpellHeaderY = 33;
 constexpr float HeaderScale = LabelScale;
 unsigned Rule(float opacity)
 {
@@ -166,7 +168,7 @@ void DrawSpellCards(C3D_RenderTarget *top, C3D_RenderTarget *bottom, CtrRecordsP
     const float opacity = view.opacity;
     C2D_SceneBegin(top);
     Move(view, false);
-    Label(CtrRecordsAssets::Id::SmallSpellcards, HeaderX, HeaderY, unsigned(255 * opacity), HeaderScale);
+    Label(CtrRecordsAssets::Id::SmallSpellcards, HeaderX, SpellHeaderY, unsigned(255 * opacity), HeaderScale);
     C2D_SceneBegin(bottom);
     Move(view, true);
     // The caption "SPELL CARD No.00" is 16 characters.

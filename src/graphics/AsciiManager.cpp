@@ -38,10 +38,11 @@ ChainCallbackResult AsciiManager::OnUpdate(AsciiManager *mgr)
 {
     if (!g_GameManager.isInGameMenu && !g_GameManager.isInRetryMenu)
     {
-        AsciiManagerPopup *curPopup = &mgr->popups[0];
-        i32 i = 0;
-        for (; i < ARRAY_SIZE_SIGNED(mgr->popups); i++, curPopup++)
+        // The two popup rings may wrap or have holes. Trim only their
+        // empty prefix and suffix, preserving the original slot order.
+        for (unsigned i = mgr->activePopups.first; i < mgr->activePopups.end; ++i)
         {
+            auto *curPopup = &mgr->popups[i];
             if (!curPopup->inUse)
             {
                 continue;
@@ -54,6 +55,7 @@ ChainCallbackResult AsciiManager::OnUpdate(AsciiManager *mgr)
                 curPopup->inUse = false;
             }
         }
+        mgr->activePopups.Trim([&](unsigned i) { return mgr->popups[i].inUse; });
     }
     else if (g_GameManager.isInGameMenu)
     {
@@ -95,14 +97,7 @@ ChainCallbackResult AsciiManager::OnDrawPopups(AsciiManager *mgr)
 #ifdef __3DS__
     static_cast<CtrRenderer *>(g_GfxBackend)->BeginGameplayUi();
 #endif
-    if (g_Supervisor.hasD3dHardwareVertexProcessing)
-    {
-        mgr->DrawPopupsWithHwVertexProcessing();
-    }
-    else
-    {
-        mgr->DrawPopupsWithoutHwVertexProcessing();
-    }
+    mgr->DrawPopups(g_Supervisor.hasD3dHardwareVertexProcessing);
     return CHAIN_CALLBACK_RESULT_CONTINUE;
 }
 
@@ -357,7 +352,7 @@ void AsciiManager::CreatePopup1(const ZunVec3 *position, i32 value, ZunColor col
     popup->timer.InitializeForPopup();
     popup->position = *position;
 
-    this->nextPopupIndex1++;
+    activePopups.Include(nextPopupIndex1++);
 }
 
 void AsciiManager::CreatePopup2(const ZunVec3 *position, i32 value, ZunColor color)
@@ -398,7 +393,7 @@ void AsciiManager::CreatePopup2(const ZunVec3 *position, i32 value, ZunColor col
     popup->timer.InitializeForPopup();
     popup->position = *position;
 
-    this->nextPopupIndex2++;
+    activePopups.Include(0x200 + nextPopupIndex2++);
 }
 
 enum UpdateGameMenuState
@@ -899,14 +894,8 @@ void StageMenu::OnDrawRetryMenu()
     return;
 }
 
-void AsciiManager::DrawPopupsWithHwVertexProcessing()
+void AsciiManager::DrawPopups(bool hardwareVertices)
 {
-    const u8 *currentDigit;
-    const AsciiManagerPopup *currentPopup;
-    i32 i;
-    i32 j;
-
-    currentPopup = this->popups;
     g_Supervisor.viewport.x = g_GameManager.arcadeRegionTopLeftPos.x;
     g_Supervisor.viewport.y = g_GameManager.arcadeRegionTopLeftPos.y;
     g_Supervisor.viewport.width = g_GameManager.arcadeRegionSize.x;
@@ -914,89 +903,49 @@ void AsciiManager::DrawPopupsWithHwVertexProcessing()
     g_AnmManager->SetProjectionMode(PROJECTION_MODE_PERSPECTIVE);
     g_Supervisor.viewport.Set();
 
-    for (i = 0; i < ARRAY_SIZE_SIGNED(this->popups); i++, currentPopup++)
+    const auto *next = popups + activePopups.first;
+    while (next != popups + activePopups.end)
     {
-        if (currentPopup->inUse == 0)
+        const auto &popup = *next;
+        if (!popup.inUse || !popup.characterCount)
         {
+            ++next;
             continue;
         }
-
-        this->vm1.pos.x = currentPopup->position.x - (currentPopup->characterCount * 4);
-        this->vm1.pos.y = currentPopup->position.y;
-        this->vm1.color = currentPopup->color;
-
-        currentDigit = (u8 *)currentPopup->digits + currentPopup->characterCount - 1;
-        for (j = currentPopup->characterCount; 0 < j; j--)
+#ifdef __3DS__
+        if (popup.digits[0] < 10 && !(g_Supervisor.cfg.opts & (1u << GCOS_DONT_USE_VERTEX_BUF)))
         {
-            this->vm1.sprite = g_AnmManager->sprites + *currentDigit;
-            if (*currentDigit >= '\n')
+            const auto *after = g_AnmManager->DrawScoreRun(vm1, next, popups + activePopups.end);
+            if (after != next)
             {
-                this->vm1.matrix.m[0][0] = 0.1875f;
-                this->vm1.matrix.m[1][1] = 0.03125f;
-                g_AnmManager->Draw2(&this->vm1);
-                this->vm1.matrix.m[0][0] = 0.03125f;
-                this->vm1.matrix.m[1][1] = 0.03125f;
+                next = after;
+                continue;
+            }
+        }
+#endif
+        ++next;
+        vm1.pos.x = popup.position.x - popup.characterCount * 4;
+        vm1.pos.y = popup.position.y;
+        vm1.color = popup.color;
+        for (unsigned i = popup.characterCount; i > 0; --i)
+        {
+            const auto digit = static_cast<u8>(popup.digits[i - 1]);
+            vm1.sprite = &g_AnmManager->sprites[digit];
+            if (digit >= 10)
+            {
+                vm1.matrix.m[0][0] = 0.1875f;
+                vm1.matrix.m[1][1] = 0.03125f;
+                if (hardwareVertices)
+                    g_AnmManager->Draw2(&vm1);
+                else
+                    g_AnmManager->DrawNoRotation(&vm1);
+                vm1.matrix.m[0][0] = 0.03125f;
             }
             else
             {
-                g_AnmManager->Draw2(&this->vm1);
+                g_AnmManager->Draw2(&vm1);
             }
-
-            this->vm1.pos.x += 8.0f;
-            currentDigit--;
+            vm1.pos.x += 8.0f;
         }
     }
-
-    return;
-}
-
-void AsciiManager::DrawPopupsWithoutHwVertexProcessing()
-{
-    const u8 *currentDigit;
-    const AsciiManagerPopup *currentPopup;
-    i32 i;
-    i32 j;
-
-    currentPopup = this->popups;
-    g_Supervisor.viewport.x = g_GameManager.arcadeRegionTopLeftPos.x;
-    g_Supervisor.viewport.y = g_GameManager.arcadeRegionTopLeftPos.y;
-    g_Supervisor.viewport.width = g_GameManager.arcadeRegionSize.x;
-    g_Supervisor.viewport.height = g_GameManager.arcadeRegionSize.y;
-    g_AnmManager->SetProjectionMode(PROJECTION_MODE_PERSPECTIVE);
-    g_Supervisor.viewport.Set();
-
-    for (i = 0; i < ARRAY_SIZE_SIGNED(this->popups); i++, currentPopup++)
-    {
-        if (currentPopup->inUse == 0)
-        {
-            continue;
-        }
-
-        this->vm1.pos.x = currentPopup->position.x - (currentPopup->characterCount * 4);
-        this->vm1.pos.y = currentPopup->position.y;
-        this->vm1.color = currentPopup->color;
-
-        currentDigit = (u8 *)currentPopup->digits + currentPopup->characterCount - 1;
-        for (j = currentPopup->characterCount; 0 < j; j--)
-        {
-            this->vm1.sprite = g_AnmManager->sprites + *currentDigit;
-            if (*currentDigit >= '\n')
-            {
-                this->vm1.matrix.m[0][0] = 0.1875f;
-                this->vm1.matrix.m[1][1] = 0.03125f;
-                g_AnmManager->DrawNoRotation(&this->vm1);
-                this->vm1.matrix.m[0][0] = 0.03125f;
-                this->vm1.matrix.m[1][1] = 0.03125f;
-            }
-            else
-            {
-                g_AnmManager->Draw2(&this->vm1);
-            }
-
-            this->vm1.pos.x += 8.0f;
-            currentDigit--;
-        }
-    }
-
-    return;
 }

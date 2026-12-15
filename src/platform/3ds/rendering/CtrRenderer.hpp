@@ -2,7 +2,10 @@
 #include "graphics/GfxInterface.hpp"
 #include "platform/3ds/rendering/MenuLayer.hpp"
 #include "platform/3ds/rendering/SpriteVertex.hpp"
-#include "platform/3ds/rendering/QuadBatch.hpp"
+#include <touhou_ctr/FogTable.hpp>
+#include <touhou_ctr/QuadBatch.hpp>
+#include <touhou_ctr/SceneRaster.hpp>
+#include <touhou_ctr/StateCache.hpp>
 #include "platform/3ds/rendering/SceneResolution.hpp"
 #include <3ds.h>
 #include <citro3d.h>
@@ -35,7 +38,12 @@ class CtrRenderer final : public GfxInterface
         if (t == MATRIX_TEXTURE)
             textureMatrixDirty = true;
         else
+        {
+            if (t == MATRIX_MODEL || t == MATRIX_VIEW)
+                modelViewDirty = true;
+            clipProductDirty = true;
             clipMatrixDirty = true;
+        }
         matrices[t] = m;
     }
     void SetTextureFilter() override;
@@ -143,7 +151,6 @@ class CtrRenderer final : public GfxInterface
     void DrawVertices(PrimitiveType type, i32 first, i32 count, bool quads);
     void DrawClearRectangle(int x, int y, int width, int height, u32 color);
     void ApplyFog();
-    void FlushVertices();
     void EndSegment();
     void SplitSegment();
     void FinishTextureReads();
@@ -153,21 +160,13 @@ class CtrRenderer final : public GfxInterface
     bool drawingMenuLayer = false;
     u32 savedViewport[4]{};
     C3D_Tex scene{};
-    struct FogTable
-    {
-        float key[8]{};
-        C3D_FogLut lut{};
-        bool valid = false;
-    };
-    FogTable fogTables[4];
-    unsigned nextFogTable = 0;
+    TouhouCtr::FogTables fogTables;
     bool fogDirty = true;
     C3D_RenderTarget *sceneTarget = nullptr, *top = nullptr, *bottom = nullptr;
     DVLB_s *shader = nullptr;
     shaderProgram_s program{};
     Vertex *vertices = nullptr;
-    CtrGraphics::VertexBinding vertexBinding;
-    CtrGraphics::QuadBatch quadBatch;
+    TouhouCtr::QuadBatch quadBatch;
     static constexpr u32 MaxVertices = 131072;
     u32 vertexCursor = 0;
     unsigned queuedCommands = 0;
@@ -175,23 +174,18 @@ class CtrRenderer final : public GfxInterface
     bool gameplayLayout = false, sceneComplete = false;
     bool drawingGameplayUi = false;
     bool gameplayUiCleared = false;
-    CtrSceneResolution::Axis rasterX{}, rasterY{};
+    TouhouCtr::Axis rasterX{}, rasterY{};
     float SceneScale() const;
     std::vector<std::unique_ptr<Texture>> textures{1};
     std::vector<std::unique_ptr<Texture>> retired;
     Texture *bound = nullptr;
     ZunMatrix matrices[4];
+    ZunMatrix modelView;
     ZunMatrix clipMatrix;
-    struct DrawState
-    {
-        bool valid = false, textured = false, menu = false, depthTest = false, depthMask = false, fogEnabled = false;
-        float depthNear = 0, depthFar = 1, sceneScale = 1;
-        DepthFunc depthFunc = DEPTH_FUNC_LEQUAL;
-        BlendMode blend = BLEND_INV_SRC_ALPHA;
-        ColorOp colorOps[2]{};
-        C3D_Tex *texture = nullptr;
-        ZunColor fogColor = 0;
-    } applied;
+    bool modelViewDirty = true;
+    bool clipProductDirty = true;
+    TouhouCtr::StateCache state;
+    float appliedSceneScale = 1;
     bool clipMatrixDirty = true;
     bool viewportDirty = true;
     float stageDepthBias = 0;

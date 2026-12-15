@@ -197,6 +197,12 @@ struct ResultScreen
     i32 frameTimer{};
     i32 resultScreenState{};
     i32 lastResultScreenState{};
+#ifdef __3DS__
+    i32 DisplayState() const
+    {
+        return resultScreenState == RESULT_SCREEN_STATE_EXITING ? lastResultScreenState : resultScreenState;
+    }
+#endif
     i32 cursor{};
     i32 lastBestScoresCursor{};
     i32 previousCursor{};

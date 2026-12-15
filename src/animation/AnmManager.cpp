@@ -1,4 +1,5 @@
 #include "animation/AnmManager.hpp"
+#include <array>
 #include "practice/Retry.hpp"
 #include "core/FileSystem.hpp"
 #include "core/GameErrorContext.hpp"
@@ -9,7 +10,10 @@
 #include "core/i18n.hpp"
 #include "core/utils.hpp"
 #ifdef __3DS__
+#include "graphics/AsciiManager.hpp"
+#include "gameplay/Stage.hpp"
 #include "platform/3ds/rendering/CtrRenderer.hpp"
+#include "platform/3ds/rendering/BulletAtlas.hpp"
 #include "platform/3ds/menu/Presentation.hpp"
 #include "platform/3ds/system/Settings.hpp"
 #include "platform/3ds/rendering/SpriteTransform.hpp"
@@ -25,7 +29,9 @@ constexpr int WidenedTextCanvasWidth = 512;
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#include <algorithm>
 #include <array>
+#include <bit>
 #include <string>
 
 #include <SDL2/SDL_image.h>
@@ -33,7 +39,7 @@ constexpr int WidenedTextCanvasWidth = 512;
 #include <SDL2/SDL_surface.h>
 
 #ifdef __3DS__
-using CtrSpriteTransform::RoundPixel;
+using TouhouCtr::RoundPixel;
 #else
 static float RoundPixel(float value)
 {
@@ -497,7 +503,8 @@ ZunResult AnmManager::LoadAnm(i32 anmIdx, const char *path, i32 spriteIdxOffset)
     // Widen text canvases before fitting translated playfield text. OG mode keeps the PC
     // playfield canvas, whose layout the PC text code depends on.
     const bool playfieldText = *anmName == '@' && std::strcmp(path, "data/text.anm") == 0;
-    const bool playfieldTextCanvas = playfieldText && !CtrLayout::Original();
+    const bool playfieldTextCanvas =
+        playfieldText && (!CtrLayout::Original() || g_Supervisor.curState == SUPERVISOR_STATE_RESULTSCREEN);
     const bool musicTextCanvas =
         *anmName == '@' && (std::strcmp(path, "data/music01.anm") == 0 || std::strcmp(path, "data/music02.anm") == 0);
     if (playfieldText || musicTextCanvas)
@@ -634,6 +641,15 @@ ZunResult AnmManager::LoadAnm(i32 anmIdx, const char *path, i32 spriteIdxOffset)
         this->LoadSprite(rawSprite->id + spriteIdxOffset, &loadedSprite);
     }
 
+#ifdef __3DS__
+    if (anmIdx == ANM_FILE_BULLET3 || anmIdx == ANM_FILE_BULLET4)
+    {
+        auto *texture = static_cast<CtrRenderer *>(g_GfxBackend)->TextureImage(textures[anmIdx].handle);
+        if (texture)
+            CtrGraphics::PadBulletAtlas(*texture, *anm, sprites + spriteIdxOffset, reuse);
+    }
+#endif
+
     for (index = 0; index < anm->numScripts; index++, curSpriteOffset += 2)
     {
         this->scripts[curSpriteOffset[0] + spriteIdxOffset] = (AnmRawInstr *)((u8 *)anm + curSpriteOffset[1]);
@@ -699,42 +715,91 @@ void AnmManager::ReleaseTexture(i32 textureIdx)
     this->textures[textureIdx].textureData = NULL;
 }
 
+static float SpriteInset(const AnmLoadedSprite &frame)
+{
+#ifdef __3DS__
+    // Linear filtering at a cell boundary mixes in the adjacent animation
+    // frame. Keep moving sprites inside their first and last texel centers.
+    // Stage tiles, text and scrolling backgrounds need their full UV span.
+    switch (frame.sourceFileIndex)
+    {
+    case ANM_FILE_PLAYER:
+    case ANM_FILE_BULLET3:
+    case ANM_FILE_BULLET4:
+    case ANM_FILE_ENEMY:
+    case ANM_FILE_ENEMY2:
+        return 0.5f;
+    }
+#endif
+    return 0.0f;
+}
+
 void AnmManager::LoadSprite(u32 spriteIdx, const AnmLoadedSprite *sprite)
 {
     this->sprites[spriteIdx] = *sprite;
     this->sprites[spriteIdx].spriteId = this->maybeLoadedSpriteCount++;
 
-    // UVs span texel boundaries; rasterization samples the pixel centers inside them.
-    this->sprites[spriteIdx].uvStart.x =
-        this->sprites[spriteIdx].startPixelInclusive.x / this->sprites[spriteIdx].textureWidth;
-    this->sprites[spriteIdx].uvEnd.x =
-        this->sprites[spriteIdx].endPixelInclusive.x / this->sprites[spriteIdx].textureWidth;
-    this->sprites[spriteIdx].uvStart.y =
-        this->sprites[spriteIdx].startPixelInclusive.y / this->sprites[spriteIdx].textureHeight;
-    this->sprites[spriteIdx].uvEnd.y =
-        this->sprites[spriteIdx].endPixelInclusive.y / this->sprites[spriteIdx].textureHeight;
+    auto &frame = sprites[spriteIdx];
+    const float inset = SpriteInset(frame);
+    frame.uvStart.x = (frame.startPixelInclusive.x + inset) / frame.textureWidth;
+    frame.uvEnd.x = (frame.endPixelInclusive.x - inset) / frame.textureWidth;
+    frame.uvStart.y = (frame.startPixelInclusive.y + inset) / frame.textureHeight;
+    frame.uvEnd.y = (frame.endPixelInclusive.y - inset) / frame.textureHeight;
 
-    this->sprites[spriteIdx].widthPx =
-        this->sprites[spriteIdx].endPixelInclusive.x - this->sprites[spriteIdx].startPixelInclusive.x;
-    this->sprites[spriteIdx].heightPx =
-        this->sprites[spriteIdx].endPixelInclusive.y - this->sprites[spriteIdx].startPixelInclusive.y;
+    frame.widthPx = frame.endPixelInclusive.x - frame.startPixelInclusive.x;
+    frame.heightPx = frame.endPixelInclusive.y - frame.startPixelInclusive.y;
+}
+
+static inline void SelectSprite(AnmVm &vm, const AnmLoadedSprite &sprite, u32 index)
+{
+    vm.activeSpriteIndex = (i16)index;
+    vm.sprite = &sprite;
+    vm.matrix.m[0][0] = sprite.widthPx / sprite.textureWidth;
+    vm.matrix.m[1][1] = sprite.heightPx / sprite.textureHeight;
 }
 
 ZunResult AnmManager::SetActiveSprite(AnmVm *vm, u32 sprite_index)
 {
-    if (this->sprites[sprite_index].sourceFileIndex < 0)
-    {
+    if (sprites[sprite_index].sourceFileIndex < 0)
         return ZUN_ERROR;
-    }
-
-    vm->activeSpriteIndex = (i16)sprite_index;
-    vm->sprite = this->sprites + sprite_index;
     vm->matrix.Identity();
-    vm->matrix.m[0][0] = vm->sprite->widthPx / vm->sprite->textureWidth;
-    vm->matrix.m[1][1] = vm->sprite->heightPx / vm->sprite->textureHeight;
-
+    SelectSprite(*vm, sprites[sprite_index], sprite_index);
     return ZUN_SUCCESS;
 }
+
+#ifdef __3DS__
+// Static pickup scripts select a frame, optionally set opacity, then finish
+// immediately. Initialize already supplied the identity matrix and clock.
+static bool StartStaticSprite(AnmManager &manager, AnmVm &vm, const AnmRawInstr *script)
+{
+    if (script->opcode != AnmOpcode_SetActiveSprite || script->argsCount != 4 || script->time != 0)
+        return false;
+    const auto *next = reinterpret_cast<const AnmRawInstr *>(script->args + 1);
+    const bool hasAlpha = next->opcode == AnmOpcode_SetAlpha && next->argsCount == 4 && next->time == 0;
+    const auto *end = hasAlpha ? reinterpret_cast<const AnmRawInstr *>(next->args + 1) : next;
+    if (end->opcode != AnmOpcode_ExitHide || end->time != 0)
+        return false;
+    const u32 index = manager.spriteIndices[vm.anmFileIndex] + script->args[0];
+    if (index >= std::size(manager.sprites) || manager.sprites[index].sourceFileIndex < 0)
+        return false;
+    SelectSprite(vm, manager.sprites[index], index);
+    vm.flags.isVisible = 1;
+    vm.timeOfLastSpriteSet = 0;
+    if (hasAlpha)
+        COLOR_SET_COMPONENT(vm.color, COLOR_ALPHA_BYTE_IDX, next->args[0] & 0xff);
+    vm.currentInstruction = nullptr;
+    return true;
+}
+
+void AnmManager::PrepareStaticSprite(AnmVm &vm, i32 scriptIndex)
+{
+    vm.Initialize();
+    vm.anmFileIndex = scriptIndex;
+    vm.beginingOfScript = scripts[scriptIndex];
+    if (!vm.beginingOfScript || !StartStaticSprite(*this, vm, vm.beginingOfScript))
+        vm.sprite = nullptr;
+}
+#endif
 
 void AnmManager::SetAndExecuteScript(AnmVm *vm, const AnmRawInstr *beginingOfScript)
 {
@@ -753,6 +818,10 @@ void AnmManager::SetAndExecuteScript(AnmVm *vm, const AnmRawInstr *beginingOfScr
     vm->flags.isVisible = 0;
     if (beginingOfScript)
     {
+#ifdef __3DS__
+        if (StartStaticSprite(*this, *vm, beginingOfScript))
+            return;
+#endif
         this->ExecuteScript(vm);
     }
 }
@@ -921,80 +990,87 @@ ZunResult DrawSizedText(AnmManager *manager, const AnmVm *source, ZunResult (Anm
 } // namespace
 #endif
 
-ZunResult AnmManager::DrawOrthographic(const AnmVm *vm, bool roundToPixel)
+template <class Point>
+static inline bool OutsideViewport(const Point &a, const Point &b, const Point &c, const Point &d)
 {
-    float triangleX1, triangleX2, triangleY1, triangleY2;
-    if (roundToPixel)
-    {
-        // Round to OpenGL pixel boundaries. See inverseViewportMatrix().
+    const auto &viewport = g_Supervisor.viewport;
+    const float right = viewport.x + viewport.width;
+    const float bottom = viewport.y + viewport.height;
+    // Most quads have their first corner on screen. Only inspect the
+    // remaining corners along a plane that could reject the whole quad.
+    return (a.x < viewport.x && b.x < viewport.x && c.x < viewport.x && d.x < viewport.x) ||
+           (a.y < viewport.y && b.y < viewport.y && c.y < viewport.y && d.y < viewport.y) ||
+           (a.x > right && b.x > right && c.x > right && d.x > right) ||
+           (a.y > bottom && b.y > bottom && c.y > bottom && d.y > bottom);
+}
 
-        g_PrimitivesToDrawVertexBuf[0].position.x = RoundPixel(g_PrimitivesToDrawVertexBuf[0].position.x);
-        g_PrimitivesToDrawVertexBuf[2].position.x = g_PrimitivesToDrawVertexBuf[0].position.x;
-        g_PrimitivesToDrawVertexBuf[1].position.x = RoundPixel(g_PrimitivesToDrawVertexBuf[1].position.x);
-        g_PrimitivesToDrawVertexBuf[3].position.x = g_PrimitivesToDrawVertexBuf[1].position.x;
-        g_PrimitivesToDrawVertexBuf[0].position.y = RoundPixel(g_PrimitivesToDrawVertexBuf[0].position.y);
-        g_PrimitivesToDrawVertexBuf[1].position.y = g_PrimitivesToDrawVertexBuf[0].position.y;
-        g_PrimitivesToDrawVertexBuf[2].position.y = RoundPixel(g_PrimitivesToDrawVertexBuf[2].position.y);
-        g_PrimitivesToDrawVertexBuf[3].position.y = g_PrimitivesToDrawVertexBuf[2].position.y;
-    }
-    g_PrimitivesToDrawVertexBuf[0].position.z = g_PrimitivesToDrawVertexBuf[1].position.z =
-        g_PrimitivesToDrawVertexBuf[2].position.z = g_PrimitivesToDrawVertexBuf[3].position.z = vm->pos.z;
-
-    triangleX1 = ZUN_MAX(g_PrimitivesToDrawVertexBuf[0].position.x, g_PrimitivesToDrawVertexBuf[1].position.x);
-    triangleX2 = ZUN_MIN(g_PrimitivesToDrawVertexBuf[0].position.x, g_PrimitivesToDrawVertexBuf[1].position.x);
-    triangleY1 = ZUN_MAX(g_PrimitivesToDrawVertexBuf[0].position.y, g_PrimitivesToDrawVertexBuf[2].position.y);
-    triangleY2 = ZUN_MIN(g_PrimitivesToDrawVertexBuf[0].position.y, g_PrimitivesToDrawVertexBuf[2].position.y);
-    if (!roundToPixel)
-    {
-        triangleX1 = ZUN_MAX(g_PrimitivesToDrawVertexBuf[2].position.x, triangleX1);
-        triangleX1 = ZUN_MAX(g_PrimitivesToDrawVertexBuf[3].position.x, triangleX1);
-
-        triangleY1 = ZUN_MAX(g_PrimitivesToDrawVertexBuf[0].position.y, g_PrimitivesToDrawVertexBuf[1].position.y);
-        triangleY1 = ZUN_MAX(g_PrimitivesToDrawVertexBuf[2].position.y, triangleY1);
-        triangleY1 = ZUN_MAX(g_PrimitivesToDrawVertexBuf[3].position.y, triangleY1);
-
-        triangleX2 = ZUN_MIN(g_PrimitivesToDrawVertexBuf[2].position.x, triangleX2);
-        triangleX2 = ZUN_MIN(g_PrimitivesToDrawVertexBuf[3].position.x, triangleX2);
-
-        triangleY2 = ZUN_MIN(g_PrimitivesToDrawVertexBuf[0].position.y, g_PrimitivesToDrawVertexBuf[1].position.y);
-        triangleY2 = ZUN_MIN(g_PrimitivesToDrawVertexBuf[2].position.y, triangleY2);
-        triangleY2 = ZUN_MIN(g_PrimitivesToDrawVertexBuf[3].position.y, triangleY2);
-    }
-
-    if (triangleX1 < g_Supervisor.viewport.x || triangleY1 < g_Supervisor.viewport.y ||
-        triangleX2 > (g_Supervisor.viewport.x + g_Supervisor.viewport.width) ||
-        triangleY2 > (g_Supervisor.viewport.y + g_Supervisor.viewport.height))
-    {
+ZunResult AnmManager::DrawUnroundedQuad(const AnmVm *vm)
+{
+    const auto &vertices = g_PrimitivesToDrawVertexBuf;
+    const auto &a = vertices[0].position;
+    const auto &b = vertices[1].position;
+    const auto &c = vertices[2].position;
+    const auto &d = vertices[3].position;
+    if (OutsideViewport(a, b, c, d))
         return ZUN_SUCCESS;
+
+    for (auto &vertex : g_PrimitivesToDrawVertexBuf)
+        vertex.position.z = vm->pos.z;
+    return SubmitOrthographic(vm);
+}
+
+static inline void UpdateSpriteUV(const AnmVm *vm)
+{
+    const auto start = vm->sprite->uvStart + vm->uvScrollPos;
+    const auto end = vm->sprite->uvEnd + vm->uvScrollPos;
+    g_PrimitivesToDrawVertexBuf[0].textureUV = start;
+    g_PrimitivesToDrawVertexBuf[1].textureUV = {end.x, start.y};
+    g_PrimitivesToDrawVertexBuf[2].textureUV = {start.x, end.y};
+    g_PrimitivesToDrawVertexBuf[3].textureUV = end;
+}
+
+inline void AnmManager::PrepareSpriteState(const AnmVm *vm, bool setAttributes)
+{
+    const auto options = g_Supervisor.cfg.opts;
+    const bool buffered = !(options & (1u << GCOS_DONT_USE_VERTEX_BUF));
+    if (setAttributes)
+    {
+        const u8 attributes = buffered ? VERTEX_ATTR_TEX_COORD : VERTEX_ATTR_TEX_COORD | VERTEX_ATTR_DIFFUSE;
+        if (dirtyEnabledVertexAttributes != attributes)
+            SetVertexAttributes(attributes);
     }
 
+#ifdef __3DS__
+    // A queued depth change already applies to the entire batch, even
+    // before the backend receives it at flush time.
+    if (buffered && (options & (1u << GCOS_USE_D3D_HW_TEXTURE_BLENDING)) &&
+        currentBlendMode == vm->flags.blendMode && dirtyDepthMask == !vm->flags.zWriteDisable &&
+        (dirtyDepthMask == depthMask || (dirtyFlags & (1u << DIRTY_DEPTH_CONFIG))))
+    {
+        if (dirtytTextureFactor != vm->color)
+            SetTextureFactor(vm->color);
+        return;
+    }
+#endif
+    SetRenderStateForVm(vm);
+}
+
+void AnmManager::PrepareOrthographic(const AnmVm *vm)
+{
     if (this->currentSprite != vm->sprite)
     {
         this->currentSprite = vm->sprite;
-        g_PrimitivesToDrawVertexBuf[0].textureUV.x = g_PrimitivesToDrawVertexBuf[2].textureUV.x =
-            vm->sprite->uvStart.x + vm->uvScrollPos.x;
-        g_PrimitivesToDrawVertexBuf[1].textureUV.x = g_PrimitivesToDrawVertexBuf[3].textureUV.x =
-            vm->sprite->uvEnd.x + vm->uvScrollPos.x;
-        g_PrimitivesToDrawVertexBuf[0].textureUV.y = g_PrimitivesToDrawVertexBuf[1].textureUV.y =
-            vm->sprite->uvStart.y + vm->uvScrollPos.y;
-        g_PrimitivesToDrawVertexBuf[2].textureUV.y = g_PrimitivesToDrawVertexBuf[3].textureUV.y =
-            vm->sprite->uvEnd.y + vm->uvScrollPos.y;
-
+        UpdateSpriteUV(vm);
         this->SetCurrentTexture(this->textures[vm->sprite->sourceFileIndex].handle);
     }
 
-    if (((g_Supervisor.cfg.opts >> GCOS_DONT_USE_VERTEX_BUF) & 1) == 0)
-    {
-        this->SetVertexAttributes(VERTEX_ATTR_TEX_COORD);
-    }
-    else
-    {
-        this->SetVertexAttributes(VERTEX_ATTR_TEX_COORD | VERTEX_ATTR_DIFFUSE);
-    }
-
-    this->SetRenderStateForVm(vm);
-
+    PrepareSpriteState(vm, true);
     this->SetProjectionMode(PROJECTION_MODE_ORTHOGRAPHIC);
+}
+
+ZunResult AnmManager::SubmitOrthographic(const AnmVm *vm)
+{
+    PrepareOrthographic(vm);
 
     if (((g_Supervisor.cfg.opts >> GCOS_DONT_USE_VERTEX_BUF) & 1) == 0)
     {
@@ -1076,21 +1152,105 @@ void AnmManager::FlushVertexBuffer()
     flushesThisFrame++;
 }
 
-// Append a quad. Desktop backends expand its corners into two triangles.
-
-ZunResult AnmManager::AddSpriteToDrawBuffer(VertexTex1Xyzrhw *vertices)
-{
 #ifdef __3DS__
-    auto *allocation = static_cast<CtrRenderer *>(g_GfxBackend)->ReserveSpriteVertices(4);
+inline AnmManager::BatchedVertex *AnmManager::ReserveSpriteQuads(unsigned count)
+{
+    auto *allocation = static_cast<CtrRenderer *>(g_GfxBackend)->ReserveSpriteVertices(count * 4);
     if (!allocation)
-        return ZUN_ERROR;
+        return nullptr;
     // Flush immediate-effect vertices before reserving a contiguous sprite batch.
     if (this->spritesToDraw && allocation != this->vertexBufferEndPtr)
         this->FlushVertexBuffer();
     if (!this->spritesToDraw)
         this->vertexBufferStartPtr = this->vertexBufferEndPtr = allocation;
-    CtrGraphics::PackQuad(this->vertexBufferEndPtr, vertices, this->dirtytTextureFactor);
-    this->vertexBufferEndPtr += 4;
+    this->vertexBufferEndPtr += count * 4;
+    spritesToDraw += count;
+    return allocation;
+}
+
+const AsciiManagerPopup *AnmManager::DrawScoreRun(AnmVm &vm, const AsciiManagerPopup *first,
+                                                   const AsciiManagerPopup *end)
+{
+    // Consecutive scores share projection, depth, blend mode and ASCII sheet.
+    // A wide bonus glyph needs its own draw and ends the run.
+    unsigned total = 0;
+    const auto *stop = first;
+    bool refreshAttributes = false;
+    while (stop != end && stop->inUse && stop->characterCount && stop->digits[0] < 10)
+    {
+        if (!stop->color || (!(stop->color >> 24) && dirtyColorOps[COMPONENT_ALPHA] == COLOR_OP_MODULATE))
+            break;
+        // Draw2 refreshes the vertex attributes on a sprite change. Within
+        // a run the last digit of one number precedes the first of the next.
+        if (stop != first && stop[-1].digits[0] != stop->digits[stop->characterCount - 1])
+            refreshAttributes = true;
+        total += stop->characterCount;
+        ++stop;
+    }
+    if (!total)
+        return first;
+
+    vm.color = first->color;
+    vm.sprite = &sprites[first->digits[first->characterCount - 1]];
+    SetProjectionMode(PROJECTION_MODE_PERSPECTIVE);
+    PreparePerspective(&vm, refreshAttributes);
+    auto *quad = ReserveSpriteQuads(total);
+    if (!quad)
+    {
+        // Preserve the original prefix when the remaining arena cannot
+        // accommodate the whole run. Avoid rescanning it for every popup.
+        for (auto *popup = first; popup != stop; ++popup)
+        {
+            unsigned count = popup->characterCount;
+            vm.pos.x = popup->position.x - count * 4;
+            vm.pos.y = popup->position.y;
+            vm.color = popup->color;
+            while (count)
+            {
+                vm.sprite = &sprites[popup->digits[--count]];
+                Draw2(&vm);
+                vm.pos.x += 8.0f;
+            }
+        }
+        return stop;
+    }
+
+    const float z = vm.pos.z;
+    for (auto *popup = first; popup != stop; ++popup)
+    {
+        unsigned count = popup->characterCount;
+        float position = popup->position.x - count * 4;
+        const float y = -RoundPixel(popup->position.y);
+        const u32 color = CtrGraphics::SpriteColor(popup->color);
+        while (count)
+        {
+            const auto &glyph = sprites[popup->digits[--count]];
+            const float x = RoundPixel(position);
+            CtrGraphics::WriteRectangle(quad, x - 4, x + 4, y + 4, y - 4, z, glyph.uvStart, glyph.uvEnd, color);
+            quad += 4;
+            position += 8.0f;
+        }
+        vm.pos.x = position;
+    }
+    const auto &last = stop[-1];
+    vm.pos.y = last.position.y;
+    vm.color = last.color;
+    if (dirtytTextureFactor != vm.color)
+        SetTextureFactor(vm.color);
+    vm.sprite = &sprites[last.digits[0]];
+    currentSprite = vm.sprite;
+    UpdateSpriteUV(&vm);
+    return stop;
+}
+#endif
+
+ZunResult AnmManager::AddSpriteToDrawBuffer(VertexTex1Xyzrhw *vertices)
+{
+#ifdef __3DS__
+    auto *quad = ReserveSpriteQuads(1);
+    if (!quad)
+        return ZUN_ERROR;
+    CtrGraphics::PackQuad(quad, vertices, dirtytTextureFactor);
 #else
     if (this->vertexBufferEndPtr + 6 > this->vertexBuffer + 0x18000)
         this->FlushVertexBuffer();
@@ -1101,9 +1261,8 @@ ZunResult AnmManager::AddSpriteToDrawBuffer(VertexTex1Xyzrhw *vertices)
     this->vertexBufferEndPtr[4] = vertices[2];
     this->vertexBufferEndPtr[5] = vertices[3];
     this->vertexBufferEndPtr += 6;
-#endif
-
     this->spritesToDraw++;
+#endif
 
     return ZUN_SUCCESS;
 }
@@ -1114,46 +1273,60 @@ ZunResult AnmManager::DrawNoRotation(const AnmVm *vm)
     if (NeedsTextHeight(vm))
         return DrawSizedText(this, vm, &AnmManager::DrawNoRotation);
 #endif
-    float fVar2;
-    float fVar3;
+    if (!vm->flags.isVisible || !vm->flags.flag1 || IsSpriteTransparent(vm))
+        return ZUN_ERROR;
 
-    if (vm->flags.isVisible == 0)
+    const float halfWidth = (vm->sprite->widthPx * vm->scaleX) / 2.0f;
+    const float halfHeight = (vm->sprite->heightPx * vm->scaleY) / 2.0f;
+    float x0, x1, y0, y1;
+#ifdef __3DS__
+    // A quad centered inside the viewport with nonnegative edges needs neither the
+    // signed rounding path nor four separate edge rejection tests.
+    const auto &bounds = g_Supervisor.viewport;
+    if (!vm->flags.anchor && vm->pos.x >= std::abs(halfWidth) && vm->pos.y >= std::abs(halfHeight) &&
+        vm->pos.x <= bounds.x + bounds.width && vm->pos.y <= bounds.y + bounds.height &&
+        vm->pos.x >= bounds.x && vm->pos.y >= bounds.y)
     {
-        return ZUN_ERROR;
-    }
-    if (vm->flags.flag1 == 0)
-    {
-        return ZUN_ERROR;
-    }
-    if (IsSpriteTransparent(vm))
-    {
-        return ZUN_ERROR;
-    }
-    fVar2 = (vm->sprite->widthPx * vm->scaleX) / 2.0f;
-    fVar3 = (vm->sprite->heightPx * vm->scaleY) / 2.0f;
-    if ((vm->flags.anchor & AnmVmAnchor_Left) == 0)
-    {
-        g_PrimitivesToDrawVertexBuf[0].position.x = g_PrimitivesToDrawVertexBuf[2].position.x = vm->pos.x - fVar2;
-        g_PrimitivesToDrawVertexBuf[1].position.x = g_PrimitivesToDrawVertexBuf[3].position.x = fVar2 + vm->pos.x;
+        CtrSpriteTransform::RoundPositiveEdges(vm->pos, halfWidth, halfHeight, x0, x1, y0, y1);
     }
     else
+#endif
     {
-        g_PrimitivesToDrawVertexBuf[0].position.x = g_PrimitivesToDrawVertexBuf[2].position.x = vm->pos.x;
-        g_PrimitivesToDrawVertexBuf[1].position.x = g_PrimitivesToDrawVertexBuf[3].position.x =
-            fVar2 + vm->pos.x + fVar2;
+        const bool left = vm->flags.anchor & AnmVmAnchor_Left;
+        const bool top = vm->flags.anchor & AnmVmAnchor_Top;
+        x0 = RoundPixel(left ? vm->pos.x : vm->pos.x - halfWidth);
+        x1 = RoundPixel(left ? halfWidth + vm->pos.x + halfWidth : halfWidth + vm->pos.x);
+        y0 = RoundPixel(top ? vm->pos.y : vm->pos.y - halfHeight);
+        y1 = RoundPixel(top ? halfHeight + vm->pos.y + halfHeight : halfHeight + vm->pos.y);
+        // Negative scales reverse the two edges. Keep that order for texture mapping.
+        const auto &viewport = g_Supervisor.viewport;
+        if ((x0 < viewport.x && x1 < viewport.x) || (y0 < viewport.y && y1 < viewport.y) ||
+            (x0 > viewport.x + viewport.width && x1 > viewport.x + viewport.width) ||
+            (y0 > viewport.y + viewport.height && y1 > viewport.y + viewport.height))
+            return ZUN_SUCCESS;
     }
-    if ((vm->flags.anchor & AnmVmAnchor_Top) == 0)
+
+    const float z = vm->pos.z;
+#ifdef __3DS__
+    if (((g_Supervisor.cfg.opts >> GCOS_DONT_USE_VERTEX_BUF) & 1) == 0)
     {
-        g_PrimitivesToDrawVertexBuf[0].position.y = g_PrimitivesToDrawVertexBuf[1].position.y = vm->pos.y - fVar3;
-        g_PrimitivesToDrawVertexBuf[2].position.y = g_PrimitivesToDrawVertexBuf[3].position.y = fVar3 + vm->pos.y;
+        PrepareOrthographic(vm);
+        auto *quad = ReserveSpriteQuads(1);
+        if (!quad)
+            return ZUN_SUCCESS;
+
+        // Write straight to the linear arena, retaining the shared sprite UV cache.
+        const u32 color = CtrGraphics::SpriteColor(dirtytTextureFactor);
+        CtrGraphics::WriteRectangle(quad, x0, x1, y0, y1, z, g_PrimitivesToDrawVertexBuf[0].textureUV,
+                                    g_PrimitivesToDrawVertexBuf[3].textureUV, color);
+        return ZUN_SUCCESS;
     }
-    else
-    {
-        g_PrimitivesToDrawVertexBuf[0].position.y = g_PrimitivesToDrawVertexBuf[1].position.y = vm->pos.y;
-        g_PrimitivesToDrawVertexBuf[2].position.y = g_PrimitivesToDrawVertexBuf[3].position.y =
-            fVar3 + vm->pos.y + fVar3;
-    }
-    return this->DrawOrthographic(vm, true);
+#endif
+    g_PrimitivesToDrawVertexBuf[0].position = {x0, y0, z, 1};
+    g_PrimitivesToDrawVertexBuf[1].position = {x1, y0, z, 1};
+    g_PrimitivesToDrawVertexBuf[2].position = {x0, y1, z, 1};
+    g_PrimitivesToDrawVertexBuf[3].position = {x1, y1, z, 1};
+    return SubmitOrthographic(vm);
 }
 
 void AnmManager::TranslateRotation(VertexTex1Xyzrhw *param_1, f32 x, f32 y, f32 sine, f32 cosine, f32 xOffset,
@@ -1163,6 +1336,99 @@ void AnmManager::TranslateRotation(VertexTex1Xyzrhw *param_1, f32 x, f32 y, f32 
     param_1->position.y = -x * sine + y * cosine + yOffset;
     return;
 }
+
+#ifdef __3DS__
+// The caller groups identical centered sprites whose centers are inside
+// the viewport. Reserve once per run, preserving the original item order.
+void AnmManager::DrawRepeatedSprite(const AnmVm *vm, const ZunVec3 *positions, unsigned count)
+{
+    PrepareOrthographic(vm);
+    const float halfWidth = vm->sprite->widthPx * vm->scaleX * 0.5f;
+    const float halfHeight = vm->sprite->heightPx * vm->scaleY * 0.5f;
+    const u32 color = CtrGraphics::SpriteColor(vm->color);
+    auto *quad = ReserveSpriteQuads(count);
+    for (unsigned i = 0; i < count; ++i)
+    {
+        // Keep the visible prefix if the arena fills during this run.
+        auto *out = quad ? quad + 4 * i : ReserveSpriteQuads(1);
+        if (!out)
+            break;
+        const auto &pos = positions[i];
+        float left, right, top, bottom;
+        if (pos.x >= std::abs(halfWidth) && pos.y >= std::abs(halfHeight))
+        {
+            CtrSpriteTransform::RoundPositiveEdges(pos, halfWidth, halfHeight, left, right, top, bottom);
+        }
+        else
+        {
+            left = RoundPixel(pos.x - halfWidth);
+            right = RoundPixel(pos.x + halfWidth);
+            top = RoundPixel(pos.y - halfHeight);
+            bottom = RoundPixel(pos.y + halfHeight);
+        }
+        CtrGraphics::WriteRectangle(out, left, right, top, bottom, pos.z, g_PrimitivesToDrawVertexBuf[0].textureUV,
+                                    g_PrimitivesToDrawVertexBuf[3].textureUV, color);
+    }
+}
+
+void AnmManager::DrawRotatedRun(const RotatedBullet *bullets, unsigned count)
+{
+    PrepareOrthographic(bullets->vm);
+    auto *vertices = ReserveSpriteQuads(count);
+    const u32 color = CtrGraphics::SpriteColor(dirtytTextureFactor);
+    for (unsigned i = 0; i < count; ++i)
+    {
+        const auto *vm = bullets[i].vm;
+        // Variants on one atlas can change UVs without changing draw state.
+        if (currentSprite != vm->sprite)
+        {
+            currentSprite = vm->sprite;
+            UpdateSpriteUV(vm);
+        }
+        auto *out = vertices ? vertices + 4 * i : ReserveSpriteQuads(1);
+        if (!out)
+            continue;
+        auto &shape = *bullets[i].shape;
+        shape.Update(vm->rotation.z, vm->sprite->widthPx * vm->scaleX, vm->sprite->heightPx * vm->scaleY);
+        const ZunVec2 center(RoundPixel(vm->pos.x), RoundPixel(vm->pos.y));
+        for (unsigned corner = 0; corner < 4; ++corner)
+        {
+            const auto point = shape.corners[corner] + center;
+            out[corner] = {{point.x, point.y, vm->pos.z}, g_PrimitivesToDrawVertexBuf[corner].textureUV, color};
+        }
+    }
+}
+
+void AnmManager::DrawRotatedBullet(const AnmVm *vm, CtrSpriteTransform::BulletShape &shape)
+{
+    if (vm->flags.anchor || (g_Supervisor.cfg.opts & (1u << GCOS_DONT_USE_VERTEX_BUF)))
+    {
+        Draw(vm);
+        return;
+    }
+    if (!vm->flags.isVisible || !vm->flags.flag1 || IsSpriteTransparent(vm))
+        return;
+
+    shape.Update(vm->rotation.z, vm->sprite->widthPx * vm->scaleX, vm->sprite->heightPx * vm->scaleY);
+    const ZunVec2 center(RoundPixel(vm->pos.x), RoundPixel(vm->pos.y));
+    const auto a = shape.corners[0] + center;
+    const auto b = shape.corners[1] + center;
+    const auto c = shape.corners[2] + center;
+    const auto d = shape.corners[3] + center;
+    if (OutsideViewport(a, b, c, d))
+        return;
+    PrepareOrthographic(vm);
+    auto *quad = ReserveSpriteQuads(1);
+    if (!quad)
+        return;
+    const u32 color = CtrGraphics::SpriteColor(dirtytTextureFactor);
+    const float depth = vm->pos.z;
+    quad[0] = {{a.x, a.y, depth}, g_PrimitivesToDrawVertexBuf[0].textureUV, color};
+    quad[1] = {{b.x, b.y, depth}, g_PrimitivesToDrawVertexBuf[1].textureUV, color};
+    quad[2] = {{c.x, c.y, depth}, g_PrimitivesToDrawVertexBuf[2].textureUV, color};
+    quad[3] = {{d.x, d.y, depth}, g_PrimitivesToDrawVertexBuf[3].textureUV, color};
+}
+#endif
 
 ZunResult AnmManager::Draw(const AnmVm *vm)
 {
@@ -1196,7 +1462,7 @@ ZunResult AnmManager::Draw(const AnmVm *vm)
     }
     z = vm->rotation.z;
 #ifdef __3DS__
-    const auto rotation = CtrSpriteTransform::RotationFor(z);
+    const auto rotation = TouhouCtr::RotationFor(z);
     zSine = rotation.sine;
     zCosine = rotation.cosine;
 #else
@@ -1230,7 +1496,7 @@ ZunResult AnmManager::Draw(const AnmVm *vm)
         g_PrimitivesToDrawVertexBuf[2].position.y += spriteYCenter;
         g_PrimitivesToDrawVertexBuf[3].position.y += spriteYCenter;
     }
-    return this->DrawOrthographic(vm, false);
+    return DrawUnroundedQuad(vm);
 }
 
 ZunResult AnmManager::DrawFacingCamera(const AnmVm *vm)
@@ -1275,38 +1541,33 @@ ZunResult AnmManager::DrawFacingCamera(const AnmVm *vm)
         g_PrimitivesToDrawVertexBuf[2].position.y = g_PrimitivesToDrawVertexBuf[3].position.y =
             vm->pos.y + centerY + centerY;
     }
-    return this->DrawOrthographic(vm, false);
+    return DrawUnroundedQuad(vm);
 }
 
-ZunResult AnmManager::Draw3(const AnmVm *vm)
+inline void AnmManager::PreparePerspective(const AnmVm *vm, bool refreshAttributes)
 {
-#ifdef __3DS__
-    if (NeedsTextHeight(vm))
-        return DrawSizedText(this, vm, &AnmManager::Draw3);
-#endif
-    ZunMatrix worldTransformMatrix;
-    ZunMatrix rotationMatrix;
-    ZunMatrix textureMatrix;
-    f32 scaledXCenter;
-    f32 scaledYCenter;
-
-    if (!vm->flags.isVisible)
+    const bool spriteChanged = currentSprite != vm->sprite;
+    // Perspective sprites can scroll within a shared texture. Keep the UVs
+    // current for subsequent orthographic draws of the same sprite.
+    UpdateSpriteUV(vm);
+    if (spriteChanged)
     {
-        return ZUN_ERROR;
+        currentSprite = vm->sprite;
+        SetCurrentTexture(textures[vm->sprite->sourceFileIndex].handle);
     }
-    if (!vm->flags.flag1)
-    {
-        return ZUN_ERROR;
-    }
-    if (IsSpriteTransparent(vm))
-    {
-        return ZUN_ERROR;
-    }
+    PrepareSpriteState(vm, refreshAttributes || spriteChanged);
+}
 
-    this->SetProjectionMode(PROJECTION_MODE_PERSPECTIVE);
+// Combine zero tests before branching to avoid serial VFP comparisons on ARM11.
+// Ignore the sign bit so negative zero behaves like positive zero.
+template <typename... Values>
+static inline bool AllZero(Values... values)
+{
+    return ((std::bit_cast<u32>(values) | ...) & 0x7fffffffu) == 0;
+}
 
-    ZunMatrix originalView = this->dirtyTransformMatrices[MATRIX_VIEW];
-
+static void BuildSpriteAxes(ZunMatrix &worldTransformMatrix, const AnmVm *vm)
+{
     worldTransformMatrix = vm->matrix;
     worldTransformMatrix.m[0][0] *= vm->scaleX;
     worldTransformMatrix.m[1][1] *= -vm->scaleY;
@@ -1332,6 +1593,148 @@ ZunResult AnmManager::Draw3(const AnmVm *vm)
         worldTransformMatrix.Rotate(vm->rotation.z, 0.0f, 0.0f, 1.0f);
 #endif
     }
+}
+
+#ifdef __3DS__
+void AnmManager::DrawEffectRun(const AnmVm *const *effects, unsigned count)
+{
+    SetProjectionMode(PROJECTION_MODE_PERSPECTIVE);
+    PreparePerspective(effects[0], true);
+    auto *vertices = ReserveSpriteQuads(count);
+    for (unsigned i = 0; i < count; ++i)
+    {
+        const auto *vm = effects[i];
+        auto *quad = vertices ? vertices + i * 4 : ReserveSpriteQuads(1);
+        if (!quad)
+            break;
+        const auto start = vm->sprite->uvStart + vm->uvScrollPos;
+        const auto end = vm->sprite->uvEnd + vm->uvScrollPos;
+        const auto &halfSize = vertexBufferContents[3].position;
+        const auto &m = vm->matrix.m;
+        const u32 color = CtrGraphics::SpriteColor(vm->color);
+        if (AllZero(vm->rotation.x, vm->rotation.y, vm->rotation.z, m[0][1], m[1][0], m[0][2], m[1][2]))
+        {
+            const float x = m[0][0] * vm->scaleX * halfSize.x;
+            const float y = m[1][1] * -vm->scaleY * halfSize.y;
+            // Preserve the general transform's signed zeros on collapsed edges.
+            if (x != 0 && y != 0 && (vm->pos.z != 0 || !std::signbit(vm->pos.z)))
+            {
+                CtrGraphics::WriteRectangle(quad, vm->pos.x - x, vm->pos.x + x, -vm->pos.y - y, -vm->pos.y + y,
+                                            vm->pos.z, start, end, color);
+                continue;
+            }
+        }
+        ZunMatrix world;
+        BuildSpriteAxes(world, vm);
+        world.m[3][0] = vm->pos.x;
+        world.m[3][1] = -vm->pos.y;
+        world.m[3][2] = vm->pos.z;
+        CtrSpriteTransform::TransformQuad(world, halfSize, quad);
+        quad[0].textureUV = start;
+        quad[1].textureUV = {end.x, start.y};
+        quad[2].textureUV = {start.x, end.y};
+        quad[3].textureUV = end;
+        for (unsigned corner = 0; corner < 4; ++corner)
+            quad[corner].diffuse = color;
+    }
+    // Later orthographic draws may reuse the final particle's cached UVs.
+    currentSprite = effects[count - 1]->sprite;
+    UpdateSpriteUV(effects[count - 1]);
+    if (dirtytTextureFactor != effects[count - 1]->color)
+        SetTextureFactor(effects[count - 1]->color);
+}
+
+const RawStageQuadBasic *AnmManager::DrawStageRun(const RawStageQuadBasic *first, AnmVm *vm, StageQuad *shapes,
+                                                  unsigned capacity, const ZunVec3Raw &instance, const ZunVec3 &camera)
+{
+    // Completed STD scripts keep their local geometry until the next
+    // stage load. Stage::UpdateObjects invalidates animated objects.
+    if ((g_Supervisor.cfg.opts & (1u << GCOS_DONT_USE_VERTEX_BUF)) || IsSpriteTransparent(vm))
+        return nullptr;
+    unsigned count = shapes->count;
+    if (!count)
+    {
+        const auto *quad = first;
+        while (count < capacity && quad->type == 0)
+        {
+            auto &tile = vm[count];
+            if (tile.autoRotate == 2 || !tile.flags.isVisible || !tile.flags.flag1 || IsSpriteTransparent(&tile) ||
+                NeedsTextHeight(&tile) || tile.sprite != vm->sprite || tile.color != vm->color ||
+                !tile.flags.SameDrawState(vm->flags) || tile.uvScrollPos.x != vm->uvScrollPos.x ||
+                tile.uvScrollPos.y != vm->uvScrollPos.y)
+                break;
+
+            if (quad->size.x != 0)
+                tile.scaleX = quad->size.x / tile.sprite->widthPx;
+            if (quad->size.y != 0)
+                tile.scaleY = quad->size.y / tile.sprite->heightPx;
+
+            auto &shape = shapes[count++];
+            shape.quad = quad;
+            ZunMatrix world;
+            BuildSpriteAxes(world, &tile);
+            CtrSpriteTransform::QuadCorners(world, vertexBufferContents[3].position, shape.corners);
+            shape.anchorX = std::abs(tile.sprite->widthPx * tile.scaleX * 0.5f);
+            shape.anchorY = std::abs(tile.sprite->heightPx * tile.scaleY * 0.5f);
+            quad = reinterpret_cast<const RawStageQuadBasic *>(reinterpret_cast<const u8 *>(quad) + quad->byteSize);
+        }
+        if (!count)
+            return nullptr;
+        shapes->count = count;
+        shapes->next = quad;
+    }
+
+    SetProjectionMode(PROJECTION_MODE_PERSPECTIVE);
+    PreparePerspective(vm, true);
+    auto *vertices = ReserveSpriteQuads(count);
+    const u32 color = CtrGraphics::SpriteColor(dirtytTextureFactor);
+    for (unsigned i = 0; i < count; ++i)
+    {
+        auto &tile = vm[i];
+        const auto &shape = shapes[i];
+        const auto &pos = shape.quad->position;
+        tile.pos = ZunVec3(pos.x + instance.x - camera.x, pos.y + instance.y - camera.y, pos.z + instance.z - camera.z);
+        auto *out = vertices ? vertices + i * 4 : ReserveSpriteQuads(1);
+        if (!out)
+            continue;
+        ZunVec3 origin(tile.pos.x, -tile.pos.y, tile.pos.z);
+        if (tile.flags.anchor & AnmVmAnchor_Left)
+            origin.x += shape.anchorX;
+        if (tile.flags.anchor & AnmVmAnchor_Top)
+            origin.y -= shape.anchorY;
+        for (unsigned corner = 0; corner < 4; ++corner)
+            out[corner] = {shape.corners[corner] + origin, g_PrimitivesToDrawVertexBuf[corner].textureUV, color};
+    }
+    return shapes->next;
+}
+#endif
+
+ZunResult AnmManager::Draw3(const AnmVm *vm)
+{
+#ifdef __3DS__
+    if (NeedsTextHeight(vm))
+        return DrawSizedText(this, vm, &AnmManager::Draw3);
+#endif
+    ZunMatrix worldTransformMatrix;
+    f32 scaledXCenter;
+    f32 scaledYCenter;
+
+    if (!vm->flags.isVisible)
+    {
+        return ZUN_ERROR;
+    }
+    if (!vm->flags.flag1)
+    {
+        return ZUN_ERROR;
+    }
+    if (IsSpriteTransparent(vm))
+    {
+        return ZUN_ERROR;
+    }
+
+    this->SetProjectionMode(PROJECTION_MODE_PERSPECTIVE);
+
+    BuildSpriteAxes(worldTransformMatrix, vm);
 
     if ((vm->flags.anchor & AnmVmAnchor_Left) == 0)
     {
@@ -1355,78 +1758,7 @@ ZunResult AnmManager::Draw3(const AnmVm *vm)
 
     worldTransformMatrix.m[3][2] = vm->pos.z;
 
-    ZunMatrix modelView;
-    if ((g_Supervisor.cfg.opts >> GCOS_DONT_USE_VERTEX_BUF & 1) != 0)
-    {
-        modelView = originalView * worldTransformMatrix;
-        this->SetTransformMatrix(MATRIX_VIEW, modelView);
-    }
-    else
-    {
-#ifdef __3DS__
-        CtrSpriteTransform::TransformQuad(worldTransformMatrix, this->vertexBufferContents[3].position,
-                                          g_PrimitivesToDrawVertexBuf);
-#else
-        for (int i = 0; i < 4; i++)
-            g_PrimitivesToDrawVertexBuf[i].position =
-                ZunVec4(worldTransformMatrix * this->vertexBufferContents[i].position, 1.0f);
-#endif
-
-        g_PrimitivesToDrawVertexBuf[0].textureUV.x = g_PrimitivesToDrawVertexBuf[2].textureUV.x =
-            vm->sprite->uvStart.x + vm->uvScrollPos.x;
-        g_PrimitivesToDrawVertexBuf[1].textureUV.x = g_PrimitivesToDrawVertexBuf[3].textureUV.x =
-            vm->sprite->uvEnd.x + vm->uvScrollPos.x;
-        g_PrimitivesToDrawVertexBuf[0].textureUV.y = g_PrimitivesToDrawVertexBuf[1].textureUV.y =
-            vm->sprite->uvStart.y + vm->uvScrollPos.y;
-        g_PrimitivesToDrawVertexBuf[2].textureUV.y = g_PrimitivesToDrawVertexBuf[3].textureUV.y =
-            vm->sprite->uvEnd.y + vm->uvScrollPos.y;
-    }
-
-    if (this->currentSprite != vm->sprite)
-    {
-        this->currentSprite = vm->sprite;
-        if ((g_Supervisor.cfg.opts >> GCOS_DONT_USE_VERTEX_BUF & 1) != 0)
-        {
-            textureMatrix = vm->matrix;
-            textureMatrix.m[3][0] = vm->sprite->uvStart.x + vm->uvScrollPos.x;
-            textureMatrix.m[3][1] = vm->sprite->uvStart.y + vm->uvScrollPos.y;
-
-            this->SetTransformMatrix(MATRIX_TEXTURE, textureMatrix);
-        }
-
-        this->SetCurrentTexture(this->textures[vm->sprite->sourceFileIndex].handle);
-    }
-
-    if (((g_Supervisor.cfg.opts >> GCOS_DONT_USE_VERTEX_BUF) & 1) == 0)
-    {
-        this->SetVertexAttributes(VERTEX_ATTR_TEX_COORD);
-    }
-    else
-    {
-        this->SetVertexAttributes(VERTEX_ATTR_TEX_COORD | VERTEX_ATTR_DIFFUSE);
-    }
-
-    this->SetRenderStateForVm(vm);
-
-    if ((g_Supervisor.cfg.opts >> GCOS_DONT_USE_VERTEX_BUF & 1) == 0)
-    {
-
-        this->AddSpriteToDrawBuffer(g_PrimitivesToDrawVertexBuf);
-    }
-    else
-    {
-        this->SetAttributePointer(VERTEX_ARRAY_POSITION, sizeof(*g_PrimitivesToDrawUnknown),
-                                  &g_PrimitivesToDrawUnknown[0].position);
-        this->SetAttributePointer(VERTEX_ARRAY_TEX_COORD, sizeof(*g_PrimitivesToDrawUnknown),
-                                  &g_PrimitivesToDrawUnknown[0].textureUV);
-        this->SetAttributePointer(VERTEX_ARRAY_DIFFUSE, sizeof(*g_PrimitivesToDrawUnknown),
-                                  &g_PrimitivesToDrawUnknown[0].diffuse);
-
-        this->BackendDrawCall();
-        this->SetTransformMatrix(MATRIX_VIEW, originalView);
-    }
-
-    return ZUN_SUCCESS;
+    return SubmitPerspective(vm, worldTransformMatrix, true);
 }
 
 ZunResult AnmManager::Draw2(const AnmVm *vm)
@@ -1436,8 +1768,6 @@ ZunResult AnmManager::Draw2(const AnmVm *vm)
         return DrawSizedText(this, vm, &AnmManager::Draw2);
 #endif
     ZunMatrix worldTransformMatrix;
-    ZunMatrix unusedMatrix;
-    ZunMatrix textureMatrix;
 
     if (!vm->flags.isVisible)
     {
@@ -1476,78 +1806,62 @@ ZunResult AnmManager::Draw2(const AnmVm *vm)
     worldTransformMatrix.m[0][0] *= vm->scaleX;
     worldTransformMatrix.m[1][1] *= -vm->scaleY;
 
-    ZunMatrix originalView = this->dirtyTransformMatrices[MATRIX_VIEW];
-    ZunMatrix modelView;
+    return SubmitPerspective(vm, worldTransformMatrix, false);
+}
 
-    if ((g_Supervisor.cfg.opts >> GCOS_DONT_USE_VERTEX_BUF & 1) != 0)
+ZunResult AnmManager::SubmitPerspective(const AnmVm *vm, const ZunMatrix &world, bool refreshAttributes)
+{
+    const bool spriteChanged = currentSprite != vm->sprite;
+    if (!(g_Supervisor.cfg.opts & (1u << GCOS_DONT_USE_VERTEX_BUF)))
     {
-        modelView = originalView * worldTransformMatrix;
-        this->SetTransformMatrix(MATRIX_VIEW, modelView);
-    }
-    else
-    {
+        PreparePerspective(vm, refreshAttributes);
 #ifdef __3DS__
-        CtrSpriteTransform::TransformQuad(worldTransformMatrix, this->vertexBufferContents[3].position,
-                                          g_PrimitivesToDrawVertexBuf);
+        auto *quad = ReserveSpriteQuads(1);
+        if (!quad)
+            return ZUN_SUCCESS;
+
+        CtrSpriteTransform::TransformQuad(world, vertexBufferContents[3].position, quad);
+        const u32 color = CtrGraphics::SpriteColor(dirtytTextureFactor);
+        for (unsigned i = 0; i < 4; ++i)
+        {
+            quad[i].textureUV = g_PrimitivesToDrawVertexBuf[i].textureUV;
+            quad[i].diffuse = color;
+        }
 #else
-        for (int i = 0; i < 4; i++)
-            g_PrimitivesToDrawVertexBuf[i].position =
-                ZunVec4(worldTransformMatrix * this->vertexBufferContents[i].position, 1.0f);
+        for (int i = 0; i < 4; ++i)
+            g_PrimitivesToDrawVertexBuf[i].position = ZunVec4(world * vertexBufferContents[i].position, 1.0f);
+        AddSpriteToDrawBuffer(g_PrimitivesToDrawVertexBuf);
 #endif
-
-        g_PrimitivesToDrawVertexBuf[0].textureUV.x = g_PrimitivesToDrawVertexBuf[2].textureUV.x =
-            vm->sprite->uvStart.x + vm->uvScrollPos.x;
-        g_PrimitivesToDrawVertexBuf[1].textureUV.x = g_PrimitivesToDrawVertexBuf[3].textureUV.x =
-            vm->sprite->uvEnd.x + vm->uvScrollPos.x;
-        g_PrimitivesToDrawVertexBuf[0].textureUV.y = g_PrimitivesToDrawVertexBuf[1].textureUV.y =
-            vm->sprite->uvStart.y + vm->uvScrollPos.y;
-        g_PrimitivesToDrawVertexBuf[2].textureUV.y = g_PrimitivesToDrawVertexBuf[3].textureUV.y =
-            vm->sprite->uvEnd.y + vm->uvScrollPos.y;
+        return ZUN_SUCCESS;
     }
-    if (this->currentSprite != vm->sprite)
+
+    const ZunMatrix originalView = dirtyTransformMatrices[MATRIX_VIEW];
+    SetTransformMatrix(MATRIX_VIEW, originalView * world);
+    if (spriteChanged)
     {
-        this->currentSprite = vm->sprite;
-        if ((g_Supervisor.cfg.opts >> GCOS_DONT_USE_VERTEX_BUF & 1) != 0)
+        currentSprite = vm->sprite;
+        ZunMatrix textureMatrix = vm->matrix;
+        // Unbuffered quads use unit UVs. Apply the inset to their texture
+        // span as well, leaving the world transform at full size.
+        if (SpriteInset(*vm->sprite) != 0.0f)
         {
-            textureMatrix = vm->matrix;
-            textureMatrix.m[3][0] = vm->sprite->uvStart.x + vm->uvScrollPos.x;
-            textureMatrix.m[3][1] = vm->sprite->uvStart.y + vm->uvScrollPos.y;
-
-            this->SetTransformMatrix(MATRIX_TEXTURE, textureMatrix);
+            textureMatrix.m[0][0] = vm->sprite->uvEnd.x - vm->sprite->uvStart.x;
+            textureMatrix.m[1][1] = vm->sprite->uvEnd.y - vm->sprite->uvStart.y;
         }
-
-        this->SetCurrentTexture(this->textures[vm->sprite->sourceFileIndex].handle);
-
-        if (((g_Supervisor.cfg.opts >> GCOS_DONT_USE_VERTEX_BUF) & 1) == 0)
-        {
-            this->SetVertexAttributes(VERTEX_ATTR_TEX_COORD);
-        }
-        else
-        {
-            this->SetVertexAttributes(VERTEX_ATTR_TEX_COORD | VERTEX_ATTR_DIFFUSE);
-        }
+        textureMatrix.m[3][0] = vm->sprite->uvStart.x + vm->uvScrollPos.x;
+        textureMatrix.m[3][1] = vm->sprite->uvStart.y + vm->uvScrollPos.y;
+        SetTransformMatrix(MATRIX_TEXTURE, textureMatrix);
+        SetCurrentTexture(textures[vm->sprite->sourceFileIndex].handle);
     }
-
-    this->SetRenderStateForVm(vm);
-
-    if ((g_Supervisor.cfg.opts >> GCOS_DONT_USE_VERTEX_BUF & 1) == 0)
-    {
-        this->AddSpriteToDrawBuffer(g_PrimitivesToDrawVertexBuf);
-    }
-    else
-    {
-        this->SetAttributePointer(VERTEX_ARRAY_POSITION, sizeof(*g_PrimitivesToDrawUnknown),
-                                  &g_PrimitivesToDrawUnknown[0].position);
-        this->SetAttributePointer(VERTEX_ARRAY_TEX_COORD, sizeof(*g_PrimitivesToDrawUnknown),
-                                  &g_PrimitivesToDrawUnknown[0].textureUV);
-        this->SetAttributePointer(VERTEX_ARRAY_DIFFUSE, sizeof(*g_PrimitivesToDrawUnknown),
-                                  &g_PrimitivesToDrawUnknown[0].diffuse);
-
-        this->BackendDrawCall();
-
-        this->SetTransformMatrix(MATRIX_VIEW, originalView);
-    }
-
+    PrepareSpriteState(vm, refreshAttributes || spriteChanged);
+    SetAttributePointer(VERTEX_ARRAY_POSITION, sizeof(*g_PrimitivesToDrawUnknown),
+                        &g_PrimitivesToDrawUnknown[0].position);
+    SetAttributePointer(VERTEX_ARRAY_TEX_COORD, sizeof(*g_PrimitivesToDrawUnknown),
+                        &g_PrimitivesToDrawUnknown[0].textureUV);
+    SetAttributePointer(VERTEX_ARRAY_DIFFUSE, sizeof(*g_PrimitivesToDrawUnknown),
+                        &g_PrimitivesToDrawUnknown[0].diffuse);
+    BackendDrawCall();
+    SetTransformMatrix(MATRIX_VIEW, originalView);
     return ZUN_SUCCESS;
 }
 
@@ -1556,15 +1870,28 @@ ZunResult AnmManager::Draw2(const AnmVm *vm)
 #define AnmU32Arg(index) (*(LE<u32> *)&curInstr->args[index])
 #define AnmI16Arg(index) (*(LE<i16> *)&curInstr->args[index])
 
+namespace
+{
+constexpr int FadeAlpha(float start, float end, float elapsed, int duration)
+{
+    const float progress = std::min(elapsed / duration, 1.0f);
+    return static_cast<int>((end - start) * progress + start);
+}
+
+// All three etama3 cancellation scripts fade from opaque to transparent in 12 ticks.
+constexpr int CancelFadeTicks = 12;
+constexpr auto CancelAlpha = [] {
+    std::array<u8, CancelFadeTicks + 1> alpha{};
+    for (int tick = 0; tick <= CancelFadeTicks; ++tick)
+        alpha[tick] = FadeAlpha(255, 0, tick, CancelFadeTicks);
+    return alpha;
+}();
+}
+
 i32 AnmManager::ExecuteScript(AnmVm *vm)
 {
     const AnmRawInstr *curInstr;
     const AnmRawInstr *nextInstr;
-    ZunColor local_28;
-    ZunColor local_2c;
-    f32 local_30;
-    i32 local_34;
-    i32 local_38;
     f32 local_3c;
 
     if (vm->currentInstruction == NULL)
@@ -1772,15 +2099,14 @@ i32 AnmManager::ExecuteScript(AnmVm *vm)
     }
 
 stop:
-    if (vm->angleVel.x != 0.0f)
+    if (!AllZero(vm->angleVel.x, vm->angleVel.y))
     {
-        vm->rotation.x =
-            utils::AddNormalizeAngle(vm->rotation.x, g_Supervisor.effectiveFramerateMultiplier * vm->angleVel.x);
-    }
-    if (vm->angleVel.y != 0.0f)
-    {
-        vm->rotation.y =
-            utils::AddNormalizeAngle(vm->rotation.y, g_Supervisor.effectiveFramerateMultiplier * vm->angleVel.y);
+        if (vm->angleVel.x != 0.0f)
+            vm->rotation.x =
+                utils::AddNormalizeAngle(vm->rotation.x, g_Supervisor.effectiveFramerateMultiplier * vm->angleVel.x);
+        if (vm->angleVel.y != 0.0f)
+            vm->rotation.y =
+                utils::AddNormalizeAngle(vm->rotation.y, g_Supervisor.effectiveFramerateMultiplier * vm->angleVel.y);
     }
     if (vm->angleVel.z != 0.0f)
     {
@@ -1824,25 +2150,18 @@ stop:
     if (0 < vm->alphaInterpEndTime)
     {
         vm->alphaInterpTime.Tick();
-        local_2c = vm->alphaInterpInitial;
-        local_28 = vm->alphaInterpFinal;
-        local_30 = vm->alphaInterpTime.AsFramesFloat() / (f32)vm->alphaInterpEndTime;
-        if (local_30 >= 1.0f)
-        {
-            local_30 = 1.0;
-        }
-        for (local_38 = 0; local_38 < 4; local_38++)
-        {
-            local_34 = ((f32)COLOR_GET_COMPONENT(local_28, local_38) - (f32)COLOR_GET_COMPONENT(local_2c, local_38)) *
-                           local_30 +
-                       COLOR_GET_COMPONENT(local_2c, local_38);
-            if (local_34 < 0)
-            {
-                local_34 = 0;
-            }
-            COLOR_SET_COMPONENT(local_2c, local_38, local_34 >= 256 ? 255 : local_34);
-        }
-        vm->color = local_2c;
+        // AnmOpcode_Fade changes only alpha. Restore the original RGB even
+        // if a later instruction changed the sprite color during the fade.
+        const unsigned start = COLOR_ALPHA(vm->alphaInterpInitial);
+        const unsigned end = COLOR_ALPHA(vm->alphaInterpFinal);
+        const unsigned tick = vm->alphaInterpTime.AsFrames();
+        int alpha;
+        if (vm->alphaInterpEndTime == CancelFadeTicks && start == 255 && end == 0 &&
+            tick <= CancelFadeTicks && vm->alphaInterpTime.subFrame == 0.0f)
+            alpha = CancelAlpha[tick];
+        else
+            alpha = FadeAlpha(start, end, vm->alphaInterpTime.AsFramesFloat(), vm->alphaInterpEndTime);
+        vm->color = COLOR_SET_ALPHA(vm->alphaInterpInitial, static_cast<u32>(std::clamp(alpha, 0, 255)));
         if (vm->alphaInterpTime.AsFrames() >= vm->alphaInterpEndTime)
         {
             vm->alphaInterpEndTime = 0;

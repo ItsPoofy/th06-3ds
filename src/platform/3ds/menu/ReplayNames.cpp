@@ -1,6 +1,6 @@
 #include "platform/3ds/menu/ReplayNames.hpp"
 #include "platform/3ds/rendering/PackedTexture.hpp"
-#include "platform/3ds/rendering/TiledTexture.hpp"
+#include <touhou_ctr/TiledTexture.hpp>
 #include "platform/3ds/rendering/NativeImage.hpp"
 #include "platform/3ds/rendering/CtrRenderer.hpp"
 #include "core/GameWindow.hpp"
@@ -123,7 +123,7 @@ bool Raster(Label &label, TTF_Font *font, std::string text)
                             *(static_cast<const unsigned char *>(face->pixels) + fy * face->pitch + fx * 4 + 3);
                 }
             auto *out =
-                static_cast<unsigned char *>(label.texture.gpu.data) + CtrTexture::TexelOffset(x, y, powerWidth) * 4;
+                static_cast<unsigned char *>(label.texture.gpu.data) + TouhouCtr::TexelOffset(x, y, powerWidth) * 4;
             out[0] = (alpha + 4) / 9;
             if (alpha)
             {

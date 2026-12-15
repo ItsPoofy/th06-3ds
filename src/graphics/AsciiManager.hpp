@@ -1,4 +1,5 @@
 #pragma once
+#include "core/ActiveRange.hpp"
 
 // #include <d3dx8math.h>
 
@@ -66,8 +67,7 @@ struct AsciiManager
     void InitializeVms();
 
     void DrawStrings(bool lowerPass = false);
-    void DrawPopupsWithHwVertexProcessing();
-    void DrawPopupsWithoutHwVertexProcessing();
+    void DrawPopups(bool hardwareVertices);
 
     void AddString(const ZunVec3 *position, const char *text);
     void AddFormatText(const ZunVec3 *position, const char *fmt, ...);
@@ -99,5 +99,6 @@ struct AsciiManager
     // Menu that shows up when the player dies after losing their last life.
     StageMenu retryMenu;
     AsciiManagerPopup popups[515];
+    ActiveRange activePopups;
 };
 extern AsciiManager g_AsciiManager;

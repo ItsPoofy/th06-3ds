@@ -1,6 +1,7 @@
 #include "gameplay/EffectManager.hpp"
 
 #include <cmath>
+#include <iterator>
 
 #include "animation/AnmManager.hpp"
 #include "core/Chain.hpp"
@@ -224,6 +225,7 @@ Effect *EffectManager::SpawnParticles(i32 effectIdx, const ZunVec3 *pos, i32 cou
             continue;
         }
 
+        occupied.Include(effect - effects);
         effect->inUseFlag = 1;
 #ifdef __3DS__
         ++effect->spawnGeneration;
@@ -258,13 +260,10 @@ Effect *EffectManager::SpawnParticles(i32 effectIdx, const ZunVec3 *pos, i32 cou
 
 ChainCallbackResult EffectManager::OnUpdate(EffectManager *mgr)
 {
-    i32 effectIdx;
-    Effect *effect;
-
-    effect = &mgr->effects[0];
     mgr->activeEffects = 0;
-    for (effectIdx = 0; effectIdx < ARRAY_SIZE_SIGNED(mgr->effects) - 1; effectIdx++, effect++)
+    for (unsigned index = mgr->occupied.first; index < mgr->occupied.end; ++index)
     {
+        auto *effect = &mgr->effects[index];
         if (effect->inUseFlag == 0)
         {
             continue;
@@ -283,27 +282,54 @@ ChainCallbackResult EffectManager::OnUpdate(EffectManager *mgr)
 
         effect->timer.Tick();
     }
+    mgr->occupied.Trim([&](unsigned i) { return mgr->effects[i].inUseFlag; });
 
     return CHAIN_CALLBACK_RESULT_CONTINUE;
 }
 
 ChainCallbackResult EffectManager::OnDraw(EffectManager *mgr)
 {
-    int effectIdx;
-    Effect *effect;
-
-    effect = &mgr->effects[0];
-    for (effectIdx = 0; effectIdx < ARRAY_SIZE_SIGNED(mgr->effects) - 1; effectIdx++, effect++)
+#ifdef __3DS__
+    const AnmVm *run[64];
+    unsigned count = 0;
+    const auto flush = [&] {
+        if (count)
+            g_AnmManager->DrawEffectRun(run, count);
+        count = 0;
+    };
+    const bool buffered = !(g_Supervisor.cfg.opts & (1u << GCOS_DONT_USE_VERTEX_BUF));
+#endif
+    for (unsigned index = mgr->occupied.first; index < mgr->occupied.end; ++index)
     {
+        auto *effect = &mgr->effects[index];
         if (effect->inUseFlag == 0)
         {
             continue;
         }
 
         effect->vm.pos = effect->pos1;
+#ifdef __3DS__
+        const auto &vm = effect->vm;
+        if (!vm.flags.isVisible || !vm.flags.flag1 || !vm.color)
+            continue;
+        // Random frame variants still share their texture and draw state.
+        if (buffered && !vm.flags.anchor && !vm.ctrTextHeight && (vm.color >> 24))
+        {
+            if (count && (vm.sprite->sourceFileIndex != run[0]->sprite->sourceFileIndex ||
+                          !vm.flags.SameDrawState(run[0]->flags)))
+                flush();
+            run[count++] = &vm;
+            if (count == std::size(run))
+                flush();
+            continue;
+        }
+        flush();
+#endif
         g_AnmManager->Draw3(&effect->vm);
     }
-
+#ifdef __3DS__
+    flush();
+#endif
     return CHAIN_CALLBACK_RESULT_CONTINUE;
 }
 

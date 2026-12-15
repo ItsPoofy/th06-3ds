@@ -95,6 +95,19 @@ struct AnmVmFlags
     u32 posTime : 2;
     u32 zWriteDisable : 1;
     u32 isStopped : 1;
+
+#ifdef __3DS__
+    bool SameDrawState(const AnmVmFlags &other) const
+    {
+        // The ARM bitfield layout puts blendMode, colorOp and zWriteDisable
+        // in bits 2, 3 and 12. Compare them together in the sprite loops.
+        constexpr u16 drawMask = (1u << 2) | (1u << 3) | (1u << 12);
+        u16 left, right;
+        std::memcpy(&left, this, sizeof(left));
+        std::memcpy(&right, &other, sizeof(right));
+        return ((left ^ right) & drawMask) == 0;
+    }
+#endif
 };
 
 struct AnmVm

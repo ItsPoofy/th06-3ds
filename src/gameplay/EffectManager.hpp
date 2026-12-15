@@ -1,4 +1,5 @@
 #pragma once
+#include "core/ActiveRange.hpp"
 
 #include "core/Chain.hpp"
 #include "gameplay/Effect.hpp"
@@ -35,6 +36,7 @@ struct EffectManager
     i32 nextIndex;
     i32 activeEffects;
     Effect effects[513];
+    ActiveRange occupied;
 
     EffectManager();
 

@@ -29,12 +29,11 @@ namespace
 {
 const int CardCount = std::size(g_GameManager.catk);
 
-constexpr float ListTop = 118, ListSpacing = 30, ListScale = 1.f, RowHeight = 24;
+constexpr float ListTop = 126, ListSpacing = 30, ListScale = 1.f, RowHeight = 24;
 constexpr float BoxLeft = 24, BoxRight = 616, BoxMargin = 10;
 constexpr float CountsRight = BoxRight - 16, CountsWidth = 96;
 constexpr float NameX = 40, NameWidth = CountsRight - CountsWidth - 12 - NameX;
 constexpr int FontSize = 18, DetailFontSize = 15;
-constexpr float TextRowWidth = 240;
 
 constexpr int RowSlots = 13, DigitSlot = 13, DetailSlot = 14;
 int prepared[RowSlots];
@@ -77,11 +76,13 @@ std::string RowText(int index)
     return number + translated;
 }
 
-int FitSize(const char *text, int size = FontSize)
+void RenderTitle(AnmVm &vm, const char *text, int size)
 {
-    while (size > 8 && TextHelper::Measure(text, size) > TextRowWidth)
-        size--;
-    return size;
+    vm.fontWidth = vm.fontHeight = size;
+    // Leave two texels for the shadow. Only condense here if the actual
+    // texture would clip. DrawText fits the visible ink to the menu column.
+    TextHelper::Wrapped(&vm, text, COLOR_RGB(COLOR_WHITE), COLOR_RGB(COLOR_BLACK),
+                        int(vm.sprite->textureWidth) - 2, true, false, false, false, TextHelper::FontRole::RecordTitle);
 }
 
 float FirstGlyphBottom(const AnmVm &vm)
@@ -120,15 +121,14 @@ void Prepare(ResultScreen &screen, int index)
         return;
     auto &vm = screen.unk_28a0[slot];
     const std::string row = RowText(index);
-    vm.fontWidth = vm.fontHeight = FitSize(row.c_str());
-    TextHelper::Wrapped(&vm, row.c_str(), COLOR_RGB(COLOR_WHITE), COLOR_RGB(COLOR_BLACK), 256, true);
+    RenderTitle(vm, row.c_str(), FontSize);
     baselines[slot] = FirstGlyphBottom(vm);
-    if (vm.fontHeight == FontSize && baselines[slot] >= 0)
+    if (baselines[slot] >= 0)
         referenceBaseline = baselines[slot];
     prepared[slot] = index;
 }
 
-void DrawPart(AnmVm vm, float start, float width, float x, float y, float scale, unsigned color)
+void DrawPart(AnmVm vm, float start, float width, float x, float y, float scaleX, float scaleY, unsigned color)
 {
     if (!vm.sprite)
         return;
@@ -140,7 +140,8 @@ void DrawPart(AnmVm vm, float start, float width, float x, float y, float scale,
     sprite.uvEnd.y = (sprite.startPixelInclusive.y + sprite.heightPx) / sprite.textureHeight;
     vm.sprite = &sprite;
     vm.flags.anchor = AnmVmAnchor_TopLeft;
-    vm.scaleX = vm.scaleY = scale;
+    vm.scaleX = scaleX;
+    vm.scaleY = scaleY;
     vm.posOffset = ZunVec3(0, 0, 0);
     vm.pos = ZunVec3(x, y, 0);
     vm.color = color;
@@ -148,13 +149,13 @@ void DrawPart(AnmVm vm, float start, float width, float x, float y, float scale,
     g_AnmManager->SetCurrentSprite(nullptr);
 }
 
-float FitScale(const AnmVm &vm, float scale, float maxWidth)
+float HorizontalScale(const AnmVm &vm, float scale, float maxWidth)
 {
     return std::min(scale, maxWidth / std::max(1.f, vm.ctrTextWidth));
 }
 void DrawText(const AnmVm &vm, float x, float y, float scale, float maxWidth, unsigned color)
 {
-    DrawPart(vm, vm.ctrTextStart, vm.ctrTextWidth, x, y, FitScale(vm, scale, maxWidth), color);
+    DrawPart(vm, vm.ctrTextStart, vm.ctrTextWidth, x, y, HorizontalScale(vm, scale, maxWidth), scale, color);
 }
 
 void PrepareDigits(ResultScreen &screen)
@@ -212,7 +213,7 @@ void DrawCounts(ResultScreen &screen, int index, float right, float y, unsigned 
     for (const char *c = text; *c; c++)
     {
         const auto &glyph = digits[*c == '/' ? 10 : *c - '0'];
-        DrawPart(vm, glyph.start, glyph.width, x, y, ListScale, color);
+        DrawPart(vm, glyph.start, glyph.width, x, y, ListScale, ListScale, color);
         x += (glyph.width + gap) * ListScale;
     }
 }
@@ -325,8 +326,7 @@ void CtrRecords::DrawDetails(ResultScreen &screen, CtrRecordsPanel::View view)
     if (preparedDetail != index)
     {
         auto &vm = screen.unk_28a0[DetailSlot];
-        vm.fontWidth = vm.fontHeight = FitSize(Name(index), DetailFontSize);
-        TextHelper::Wrapped(&vm, Name(index), COLOR_RGB(COLOR_WHITE), COLOR_RGB(COLOR_BLACK), 256, true);
+        RenderTitle(vm, Name(index), DetailFontSize);
         preparedDetail = index;
     }
     const auto savedScale = g_AsciiManager.scale;
@@ -346,7 +346,7 @@ void CtrRecords::DrawDetails(ResultScreen &screen, CtrRecordsPanel::View view)
     g_AnmManager->FlushVertexBuffer();
     renderer->BeginMenuLayer();
     const auto &name = screen.unk_28a0[DetailSlot];
-    const float nameWidth = name.ctrTextWidth * FitScale(name, NameScale, 560);
+    const float nameWidth = name.ctrTextWidth * HorizontalScale(name, NameScale, 560);
     DrawText(name, 320 + slide - nameWidth / 2, NameTop, NameScale, 560,
              Faded(Color(index) | 0xff000000u, view.opacity));
     g_AnmManager->FlushVertexBuffer();

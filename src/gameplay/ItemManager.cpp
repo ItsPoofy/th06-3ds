@@ -1,6 +1,8 @@
 #include "gameplay/ItemManager.hpp"
+#include <iterator>
 #ifdef __3DS__
 #include "platform/3ds/system/Settings.hpp"
+#include "animation/CopyAnimation.hpp"
 #endif
 
 #include "animation/AnmManager.hpp"
@@ -19,10 +21,29 @@ ItemManager::ItemManager() {
 
 };
 
+#ifdef __3DS__
+namespace
+{
+AnmVm pickupSprites[ITEM_POINT_BULLET + 1];
+}
+
+void ItemManager::PrepareSprites()
+{
+    // Refresh after loading the bullet sheets, including practice retries.
+    for (unsigned type = 0; type < std::size(pickupSprites); ++type)
+        g_AnmManager->PrepareStaticSprite(pickupSprites[type], ANM_SCRIPT_BULLET3_ITEMS_START + type);
+}
+#endif
+
 void ItemManager::SpawnItem(const ZunVec3 *position, ItemType itemType, i32 state)
 {
     Item *item;
     i32 idx;
+
+    // Bullet cancellation can request more items than the pool holds.
+    // A full circular scan would leave nextIndex unchanged.
+    if (itemCount == std::size(items) - 1)
+        return;
 
     item = &this->items[this->nextIndex];
     for (idx = 0; idx < ARRAY_SIZE_SIGNED(this->items) - 1; idx++)
@@ -45,7 +66,9 @@ void ItemManager::SpawnItem(const ZunVec3 *position, ItemType itemType, i32 stat
         {
             this->nextIndex = 0;
         }
+        activeItems.Include(item - items);
         item->isInUse = 1;
+        ++itemCount;
         item->currentPosition = *position;
         item->startPosition.x = 0.0f;
         item->startPosition.y = -2.2f;
@@ -62,7 +85,12 @@ void ItemManager::SpawnItem(const ZunVec3 *position, ItemType itemType, i32 stat
             item->targetPosition.z = 0.0;
             item->startPosition = item->currentPosition;
         }
-        g_AnmManager->SetAndExecuteScriptIdx(&item->sprite, ANM_SCRIPT_BULLET3_ITEMS_START + itemType);
+#ifdef __3DS__
+        if (unsigned(itemType) < std::size(pickupSprites) && pickupSprites[itemType].sprite)
+            CopyAnimation(item->sprite, pickupSprites[itemType]);
+        else
+#endif
+            g_AnmManager->SetAndExecuteScriptIdx(&item->sprite, ANM_SCRIPT_BULLET3_ITEMS_START + itemType);
         item->sprite.color = COLOR_WHITE;
         item->unk_142 = 1;
         return;
@@ -87,27 +115,27 @@ static const ZunVec3 g_ItemSize(16.0f, 16.0f, 16.0f);
 
 void ItemManager::OnUpdate()
 {
+    if (!itemCount)
+        return;
+
     i32 iVar9;
     i32 iVar8;
     i32 itemScore;
     i32 idx3;
     i32 idx2;
-    i32 idx;
     Item *curItem;
     f32 fVar5;
     f32 playerAngle;
     i32 itemAcquired;
 
-    curItem = &this->items[0];
     itemAcquired = false;
-    this->itemCount = 0;
-    for (idx = 0; idx < ARRAY_SIZE_SIGNED(this->items) - 1; idx++, curItem++)
+    for (unsigned slot = activeItems.first; slot < activeItems.end; ++slot)
     {
+        curItem = &items[slot];
         if (!curItem->isInUse)
         {
             continue;
         }
-        this->itemCount++;
 #ifdef __3DS__
         // Death drops must join collection even during their scatter animation.
         if (curItem->state == 2 && CtrSettings::CollectAtTop(g_GameManager.currentPower, g_Player.positionCenter.y))
@@ -162,6 +190,7 @@ void ItemManager::OnUpdate()
         if (g_GameManager.arcadeRegionSize.y + (f32)GAME_REGION_TOP <= curItem->currentPosition.y)
         {
             curItem->isInUse = 0;
+            --itemCount;
             g_GameManager.DecreaseSubrank(3);
             continue;
         }
@@ -343,12 +372,15 @@ void ItemManager::OnUpdate()
                 break;
             }
             curItem->isInUse = 0;
+            --itemCount;
             itemAcquired = true;
             continue;
         }
         curItem->timer.Tick();
-        g_AnmManager->ExecuteScript(&curItem->sprite);
+        if (curItem->sprite.currentInstruction)
+            g_AnmManager->ExecuteScript(&curItem->sprite);
     }
+    activeItems.Trim([&](unsigned i) { return items[i].isInUse; });
     if (itemAcquired)
     {
         g_SoundPlayer.PlaySoundByIdx(SOUND_15);
@@ -358,30 +390,41 @@ void ItemManager::OnUpdate()
 
 void ItemManager::RemoveAllItems()
 {
-    Item *cursor;
-    i32 idx;
+    if (!itemCount)
+        return;
 
-    for (cursor = &this->items[0], idx = 0; idx < ARRAY_SIZE_SIGNED(this->items) - 1; idx += 1, cursor += 1)
+    for (unsigned slot = activeItems.first; slot < activeItems.end; ++slot)
     {
-        if (!cursor->isInUse)
-        {
-            continue;
-        }
-        cursor->state = 1;
+        if (items[slot].isInUse)
+            items[slot].state = 1;
     }
-    return;
 }
 
 void ItemManager::OnDraw()
 {
+    if (!itemCount)
+        return;
+
     Item *curItem;
-    i32 idx;
     i32 itemAlpha;
 
-    curItem = &this->items[0];
-    idx = 0;
-    for (; idx < ARRAY_SIZE_SIGNED(this->items) - 1; idx++, curItem++)
+#ifdef __3DS__
+    // A bullet clear can create hundreds of identical pickups in one tick.
+    // Flush at state changes so other items and offscreen arrows stay ordered.
+    const AnmVm *first = nullptr;
+    ZunVec3 positions[64];
+    unsigned count = 0;
+    const auto flush = [&] {
+        if (count)
+            g_AnmManager->DrawRepeatedSprite(first, positions, count);
+        count = 0;
+    };
+    const bool buffered = !(g_Supervisor.cfg.opts & (1u << GCOS_DONT_USE_VERTEX_BUF));
+    const auto &view = g_Supervisor.viewport;
+#endif
+    for (unsigned slot = activeItems.first; slot < activeItems.end; ++slot)
     {
+        curItem = &items[slot];
         if (curItem->isInUse == 0)
         {
             continue;
@@ -413,7 +456,28 @@ void ItemManager::OnDraw()
                 curItem->sprite.color = COLOR_WHITE;
             }
         }
+#ifdef __3DS__
+        const auto &vm = curItem->sprite;
+        if (buffered && vm.flags.isVisible && vm.flags.flag1 && !vm.flags.anchor && vm.color == COLOR_WHITE &&
+            vm.scaleX == 1 && vm.scaleY == 1 && vm.pos.x >= view.x && vm.pos.x <= view.x + view.width &&
+            vm.pos.y >= view.y && vm.pos.y <= view.y + view.height)
+        {
+            if (count && (vm.sprite != first->sprite || vm.flags.blendMode != first->flags.blendMode ||
+                          vm.flags.zWriteDisable != first->flags.zWriteDisable || vm.flags.colorOp != first->flags.colorOp))
+                flush();
+            if (!count)
+                first = &vm;
+            positions[count++] = vm.pos;
+            if (count == std::size(positions))
+                flush();
+            continue;
+        }
+        flush();
+#endif
         g_AnmManager->DrawNoRotation(&curItem->sprite);
     }
+#ifdef __3DS__
+    flush();
+#endif
     return;
 }

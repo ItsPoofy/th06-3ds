@@ -3,7 +3,7 @@
 #include "platform/3ds/rendering/SceneResolution.hpp"
 #include "platform/3ds/gameplay/GameplayLayout.hpp"
 #include "platform/3ds/rendering/TextureFormat.hpp"
-#include "platform/3ds/rendering/TiledTexture.hpp"
+#include <touhou_ctr/TiledTexture.hpp>
 #include "platform/3ds/menu/MenuCanvas.hpp"
 #include "platform/3ds/rendering/CtrRenderer.hpp"
 #include "animation/AnmManager.hpp"
@@ -15,7 +15,7 @@
 #include "platform/3ds/gameplay/SpellTitleDecoration.hpp"
 #include "core/Supervisor.hpp"
 #include "platform/3ds/system/AssetPath.hpp"
-#include "scene_shader.hpp"
+#include <touhou_ctr/sprite_shader.hpp>
 #include <citro2d.h>
 #include <algorithm>
 #include <cstring>
@@ -24,7 +24,26 @@
 
 namespace
 {
-using CtrTexture::TexelOffset;
+using TouhouCtr::TexelOffset;
+ZunMatrix ComposeTransform(const ZunMatrix &left, const ZunMatrix &right)
+{
+    static constexpr float identity[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+    if (std::memcmp(right.m, identity, sizeof(identity)) != 0)
+        return left * right;
+
+    // Sprite passes frequently use identity model and view matrices. The full
+    // dot product starts at +0, so normalize negative zero in the same way.
+    ZunMatrix result;
+    for (int i = 0; i < 4; ++i)
+        for (int j = 0; j < 4; ++j)
+        {
+            if (!std::isfinite(left.m[i][j]))
+                return left * right;
+            result.m[i][j] = 0.f + left.m[i][j];
+        }
+    return result;
+}
+
 u32 ABGR(ZunColor c)
 {
     return (c & 0xff00ff00) | ((c & 255) << 16) | ((c >> 16) & 255);
@@ -69,7 +88,7 @@ bool CtrRenderer::Start()
     C3D_TexSetFilter(&scene, GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetWrap(&scene, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     sceneTarget = C3D_RenderTargetCreateFromTex(&scene, GPU_TEXFACE_2D, 0, GPU_RB_DEPTH24);
-    shader = DVLB_ParseFile((u32 *)scene_shader, sizeof(scene_shader));
+    shader = DVLB_ParseFile((u32 *)touhou_ctr_sprite_shader, sizeof(touhou_ctr_sprite_shader));
     if (!shader || !sceneTarget || !top || !bottom)
     {
         CtrRuntime::Log("Renderer: shader or target failed");
@@ -88,7 +107,7 @@ bool CtrRenderer::Start()
         CtrRuntime::Log("Renderer: vertex allocation failed");
         return false;
     }
-    if (!quadBatch.Initialize())
+    if (!quadBatch.Initialize(vertices))
     {
         CtrRuntime::Log("Renderer: quad indices failed");
         return false;
@@ -110,6 +129,7 @@ bool CtrRenderer::Start()
     }
     CtrBossSpellHud::Initialize(*this);
     CtrSpellTitleDecoration::Initialize(*this);
+    modelViewDirty = clipProductDirty = true;
     for (auto &m : matrices)
         m.Identity();
     // Submit geometry before citro3d's suspend hook drains the GPU and disables VBlank.
@@ -126,7 +146,6 @@ void CtrRenderer::OnLifecycle(APT_HookType type, void *context)
     {
         if (renderer.frameOpen)
         {
-            renderer.FlushVertices();
             renderer.EndSegment();
         }
         renderer.suspended = true;
@@ -134,7 +153,8 @@ void CtrRenderer::OnLifecycle(APT_HookType type, void *context)
     else if (type == APTHOOK_ONRESTORE)
     {
         renderer.suspended = false;
-        renderer.applied.valid = false;
+        renderer.state.Invalidate();
+        renderer.viewportDirty = true;
         // Begin the next frame after all SDK restore hooks have completed.
     }
 }
@@ -145,7 +165,6 @@ void CtrRenderer::PrepareForExit()
     exiting = true;
     if (frameOpen)
     {
-        FlushVertices();
         EndSegment();
     }
     if (started && !suspended)
@@ -215,7 +234,7 @@ void CtrRenderer::BeginFrame()
 void CtrRenderer::ApplyState()
 {
     // citro2d, target changes and resumed frames invalidate all cached bindings.
-    applied.valid = false;
+    state.Invalidate();
     viewportDirty = true;
     C3D_BindProgram(&program);
     clipMatrixDirty = textureMatrixDirty = true;
@@ -224,9 +243,7 @@ void CtrRenderer::ApplyState()
     AttrInfo_AddLoader(a, 0, GPU_FLOAT, 3);
     AttrInfo_AddLoader(a, 1, GPU_FLOAT, 2);
     AttrInfo_AddLoader(a, 2, GPU_UNSIGNED_BYTE, 4);
-    vertexBinding.Invalidate();
-    if (vertices)
-        vertexBinding.Bind(vertices);
+    quadBatch.Invalidate();
     C3D_CullFace(GPU_CULL_NONE);
     C3D_DepthMap(true, -1, 0);
     C3D_AlphaTest(true, GPU_GEQUAL, 4);
@@ -278,7 +295,7 @@ void CtrRenderer::DrawClearRectangle(int x, int y, int width, int height, u32 co
     C3D_TexEnvFunc(environment, C3D_Both, GPU_REPLACE);
     for (int i = 0; i < 4; i++)
         clear[i] = {ZunVec3(i & 1 ? 1.f : -1.f, i & 2 ? 1.f : -1.f, 0), ZunVec2(0, 0), color};
-    quadBatch.Draw(clear, 1, vertexBinding);
+    quadBatch.Draw(vertexCursor - 4, 1);
     ApplyState();
 }
 void CtrRenderer::BeginGameplayUi()
@@ -376,9 +393,26 @@ void CtrRenderer::SynchronizeAssets()
 }
 void CtrRenderer::UpdateTextRows(i32 y, i32 width, i32 height, const u8 *rgba)
 {
-    if (!bound || !bound->ready)
+    if (!bound || !bound->ready || !rgba || width <= 0 || height <= 0 || y < 0)
+        return;
+    auto &texture = bound->gpu;
+    if (width > texture.width || height > texture.height - y)
         return;
     FinishTextureReads();
+    if (texture.fmt == GPU_RGBA8 && width % 8 == 0)
+    {
+        auto *pixels = static_cast<u32 *>(texture.data);
+        for (int row = 0; row < height; row++)
+        {
+            const auto offset = TexelOffset(0, y + row, texture.width);
+            TouhouCtr::WriteRgbaTileRow(pixels + offset, rgba + row * width * 4, width);
+        }
+        // Scanlines are interleaved within tiles. Flush complete bands of eight rows.
+        const int first = y & ~7;
+        const int end = (y + height + 7) & ~7;
+        GSPGPU_FlushDataCache(pixels + first * texture.width, (end - first) * texture.width * sizeof(u32));
+        return;
+    }
     for (int row = 0; row < height; row++)
         for (int x = 0; x < width; x++)
             UploadPixel(*bound, x, y + row, rgba + (row * width + x) * 4, PIXEL_RGBA, PIXEL_UNSIGNED_BYTE);
@@ -406,50 +440,17 @@ GfxTextureHandle CtrRenderer::LoadPreparedTexture(const char *path, u32 &width, 
 void CtrRenderer::ApplyFog()
 {
     const bool enabled = !(g_Supervisor.cfg.opts & (1 << GCOS_DONT_USE_FOG));
-    if (!applied.valid || applied.fogEnabled != enabled)
-        C3D_FogGasMode(enabled ? GPU_FOG : GPU_NO_FOG, GPU_PLAIN_DENSITY, false);
-    applied.fogEnabled = enabled;
+    state.SetFog(enabled);
     if (!enabled)
         return;
     if (fogDirty)
     {
         const auto &p = matrices[MATRIX_PROJECTION];
-        const float key[] = {p.m[2][3], p.m[2][2], p.m[3][2], p.m[3][3], depthNear, depthFar, fogNear, fogFar};
-        FogTable *table = nullptr;
-        // Reuse fog tables when only the projection changes.
-        for (auto &candidate : fogTables)
-            if (candidate.valid && std::memcmp(candidate.key, key, sizeof(key)) == 0)
-            {
-                table = &candidate;
-                break;
-            }
-        if (!table)
-        {
-            table = &fogTables[nextFogTable++ % 4];
-            float data[256], previous = 0;
-            for (int i = 0; i <= 128; i++)
-            {
-                const float depth = i / 128.0f;
-                const float ndc = 2 * (depth - depthNear) / (depthFar - depthNear) - 1;
-                const float denominator = ndc * p.m[2][3] - p.m[2][2];
-                const float viewZ = std::abs((p.m[3][2] - ndc * p.m[3][3]) / denominator);
-                const float value = std::clamp((fogFar - viewZ) / (fogFar - fogNear), 0.0f, 1.0f);
-                if (i < 128)
-                    data[i] = value;
-                if (i > 0)
-                    data[i + 127] = value - previous;
-                previous = value;
-            }
-            FogLut_FromArray(&table->lut, data);
-            std::memcpy(table->key, key, sizeof(key));
-            table->valid = true;
-        }
-        C3D_FogLutBind(&table->lut);
+        C3D_FogLutBind(&fogTables.For(
+            {p.m[2][2], p.m[2][3], p.m[3][2], p.m[3][3], depthNear, depthFar, fogNear, fogFar}));
         fogDirty = false;
     }
-    if (!applied.valid || applied.fogColor != fogColor)
-        C3D_FogColor(ABGR(fogColor) & 0xffffff);
-    applied.fogColor = fogColor;
+    state.SetFogColor(ABGR(fogColor) & 0xffffff);
 }
 bool CtrRenderer::SceneHoldsFill(u32 bits, u32 depth) const
 {
@@ -474,7 +475,6 @@ void CtrRenderer::Clear(u32 bits)
     // Submit pending draws before GX memory fills can overtake them.
     if (vertexCursor)
     {
-        FlushVertices();
         SplitSegment();
     }
     const bool clearNativeWorld = gameplayLayout && CtrLayout::NativeWorld() && !drawingGameplayUi && !vertexCursor &&
@@ -488,7 +488,7 @@ void CtrRenderer::Clear(u32 bits)
         const auto scale = CtrLayout::WorldScale();
         const u32 color =
             (clearColor >> 24) | ((clearColor >> 8) & 0xff00) | ((clearColor << 8) & 0xff0000) | (clearColor << 24);
-        DrawClearRectangle(0, 0, CtrSceneResolution::Pixel(640, scale), CtrSceneResolution::Pixel(480, scale), color);
+        DrawClearRectangle(0, 0, TouhouCtr::Pixel(640, scale), TouhouCtr::Pixel(480, scale), color);
     }
     if (bits & CLEAR_COLOR_BUFFER)
         sceneFill.color = clearColor;
@@ -525,7 +525,7 @@ void CtrRenderer::SetTextureFilter()
     if (bound && bound->ready)
     {
         C3D_TexSetFilter(&bound->gpu, GPU_LINEAR, GPU_LINEAR);
-        applied.texture = nullptr;
+        state.InvalidateTexture();
     }
 }
 void CtrRenderer::UploadPixel(Texture &tex, int x, int y, const u8 *p, PixelFormat f, PixelDataType t)
@@ -706,17 +706,26 @@ void CtrRenderer::DrawVertices(PrimitiveType type, i32 first, i32 count, bool qu
         return;
     }
     const float sceneScale = SceneScale();
-    const bool viewportChanged = !applied.valid || viewportDirty || applied.sceneScale != sceneScale;
+    const bool viewportChanged = viewportDirty || appliedSceneScale != sceneScale;
     if (viewportChanged)
     {
-        rasterX = CtrSceneResolution::RasterizeAxis(viewport[0], viewport[2], sceneScale);
-        rasterY = CtrSceneResolution::RasterizeAxis(viewport[1], viewport[3], sceneScale);
+        rasterX = TouhouCtr::RasterizeAxis(viewport[0], viewport[2], sceneScale);
+        rasterY = TouhouCtr::RasterizeAxis(viewport[1], viewport[3], sceneScale);
         if (drawingGameplayUi && !drawingMenuLayer)
             rasterX.origin += CtrSceneResolution::UiLeft;
     }
     if (clipMatrixDirty || viewportChanged)
     {
-        clipMatrix = matrices[MATRIX_PROJECTION] * (matrices[MATRIX_VIEW] * matrices[MATRIX_MODEL]);
+        if (modelViewDirty)
+        {
+            modelView = ComposeTransform(matrices[MATRIX_VIEW], matrices[MATRIX_MODEL]);
+            modelViewDirty = false;
+        }
+        if (clipProductDirty)
+        {
+            clipMatrix = ComposeTransform(matrices[MATRIX_PROJECTION], modelView);
+            clipProductDirty = false;
+        }
         for (int row = 0; row < 4; row++)
         {
             float values[4];
@@ -765,75 +774,42 @@ void CtrRenderer::DrawVertices(PrimitiveType type, i32 first, i32 count, bool qu
     // Keep GL's 0=near, 1=far depth convention after clipping.
     if (viewportChanged)
     {
-        C3D_SetViewport(rasterX.origin, rasterY.origin, rasterX.extent, rasterY.extent);
-        // SetViewport disables scissoring, so restore it with the viewport.
-        C3D_SetScissor(GPU_SCISSOR_NORMAL, rasterX.origin, rasterY.origin, rasterX.origin + rasterX.extent,
-                       rasterY.origin + rasterY.extent);
-        applied.sceneScale = sceneScale;
+        state.SetViewport(rasterX.origin, rasterY.origin, rasterX.extent, rasterY.extent);
+        state.SetScissor(rasterX.origin, rasterY.origin, rasterX.origin + rasterX.extent,
+                         rasterY.origin + rasterY.extent);
+        appliedSceneScale = sceneScale;
         viewportDirty = false;
     }
-    if (!applied.valid || applied.depthNear != depthNear || applied.depthFar != depthFar)
-        C3D_DepthMap(true, depthFar - depthNear, depthFar);
-    if (!applied.valid || applied.menu != drawingMenuLayer || applied.depthTest != depthTest ||
-        applied.depthFunc != depthFunc || applied.depthMask != depthMask)
-        C3D_DepthTest(drawingMenuLayer ? false : depthTest, depthFunc == DEPTH_FUNC_ALWAYS ? GPU_ALWAYS : GPU_LEQUAL,
-                      !drawingMenuLayer && depthMask ? GPU_WRITE_ALL : GPU_WRITE_COLOR);
-    if (!applied.valid || applied.blend != blend)
-        C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA,
-                       blend == BLEND_ONE ? GPU_ONE : GPU_ONE_MINUS_SRC_ALPHA, GPU_ONE, GPU_ONE_MINUS_SRC_ALPHA);
+    state.SetDepthMap(depthFar - depthNear, depthFar);
+    state.SetDepthTest(drawingMenuLayer ? false : depthTest, depthFunc == DEPTH_FUNC_ALWAYS ? GPU_ALWAYS : GPU_LEQUAL,
+                       !drawingMenuLayer && depthMask ? GPU_WRITE_ALL : GPU_WRITE_COLOR);
+    state.SetBlend(GPU_SRC_ALPHA, blend == BLEND_ONE ? GPU_ONE : GPU_ONE_MINUS_SRC_ALPHA, GPU_ONE,
+                   GPU_ONE_MINUS_SRC_ALPHA);
     const bool textured = attributes[0] && bound && bound->ready;
-    if (!applied.valid || applied.textured != textured || applied.colorOps[0] != colorOps[0] ||
-        applied.colorOps[1] != colorOps[1])
-    {
-        auto *env = C3D_GetTexEnv(0);
-        C3D_TexEnvSrc(env, C3D_Both, textured ? GPU_TEXTURE0 : GPU_PRIMARY_COLOR, GPU_PRIMARY_COLOR);
-        C3D_TexEnvFunc(env, C3D_RGB,
+    const GPU_TEVSRC combinerSource = textured ? GPU_TEXTURE0 : GPU_PRIMARY_COLOR;
+    state.SetCombiner({combinerSource, GPU_PRIMARY_COLOR, combinerSource, GPU_PRIMARY_COLOR,
                        !textured || colorOps[0] == COLOR_OP_REPLACE ? GPU_REPLACE
                        : colorOps[0] == COLOR_OP_ADD                ? GPU_ADD
-                                                                    : GPU_MODULATE);
-        C3D_TexEnvFunc(env, C3D_Alpha, !textured || colorOps[1] == COLOR_OP_REPLACE ? GPU_REPLACE : GPU_MODULATE);
-    }
-    C3D_Tex *texture = textured ? &bound->gpu : nullptr;
-    if (!applied.valid || applied.texture != texture)
-    {
+                                                                    : GPU_MODULATE,
+                       !textured || colorOps[1] == COLOR_OP_REPLACE ? GPU_REPLACE : GPU_MODULATE, 0xffffffff});
+    if (state.SetTexture(textured ? &bound->gpu : nullptr))
         CtrPerformance::Count(CtrPerformance::Counter::TextureBinds);
-        C3D_TexBind(0, texture);
-    }
-    applied.depthNear = depthNear;
-    applied.depthFar = depthFar;
-    applied.menu = drawingMenuLayer;
-    applied.depthTest = depthTest;
-    applied.depthFunc = depthFunc;
-    applied.depthMask = depthMask;
-    applied.blend = blend;
-    applied.textured = textured;
-    applied.texture = texture;
-    applied.colorOps[0] = colorOps[0];
-    applied.colorOps[1] = colorOps[1];
-    applied.valid = true;
     CtrPerformance::Count(CtrPerformance::Counter::DrawCalls);
     CtrPerformance::Count(CtrPerformance::Counter::Vertices, unsigned(count));
+    const unsigned firstVertex = direct ? u32(offset / sizeof(Vertex)) : vertexCursor;
     if (quads)
-        quadBatch.Draw(direct ? source : out, unsigned(count) / 4, vertexBinding);
+        quadBatch.Draw(firstVertex, unsigned(count) / 4);
     else
-    {
-        vertexBinding.Bind(vertices);
-        C3D_DrawArrays(type == PRIM_TRIANGLES ? GPU_TRIANGLES : GPU_TRIANGLE_STRIP,
-                       direct ? u32(offset / sizeof(Vertex)) : vertexCursor, count);
-    }
+        quadBatch.DrawArrays(type == PRIM_TRIANGLES ? GPU_TRIANGLES : GPU_TRIANGLE_STRIP, firstVertex, count);
     if (!drawingMenuLayer)
         sceneFill = {};
     if (!direct)
         vertexCursor += count;
 }
-void CtrRenderer::FlushVertices()
-{
-    if (vertexCursor)
-        GSPGPU_FlushDataCache(vertices, sizeof(Vertex) * vertexCursor);
-}
 void CtrRenderer::EndSegment()
 {
-    // Flush citro3d's cache, including split lists and citro2d buffers.
+    // FrameEnd(0) flushes the linear heap before running the GX queue.
+    // This includes our linearAlloc vertex arena and all split command lists.
     C3D_FrameEnd(0);
     frameOpen = false;
 }
@@ -848,8 +824,6 @@ void CtrRenderer::SwapBuffers()
 {
     if (!frameOpen || !sceneComplete)
         return;
-    // Flush external scene vertices before C2D_TargetClear submits their copy.
-    FlushVertices();
     C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     C3D_FogGasMode(GPU_NO_FOG, GPU_PLAIN_DENSITY, false);
     C3D_DepthMap(true, -1, 0);
@@ -869,7 +843,6 @@ void CtrRenderer::BeginMenuLayer(bool clear)
         BeginFrame();
     if (!frameOpen)
         return;
-    FlushVertices();
     SplitSegment();
     ++queuedCommands;
     std::copy(viewport, viewport + 4, savedViewport);
@@ -897,7 +870,6 @@ void CtrRenderer::SuspendForApplet()
 {
     if (exiting || suspended || aptShouldClose())
         return;
-    FlushVertices();
     if (frameOpen)
         EndSegment();
     C3D_FrameSync();

@@ -1,6 +1,7 @@
 #include "platform/3ds/audio/SfxMixer.hpp"
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 
 namespace
@@ -15,10 +16,10 @@ struct Effect
 struct Voice
 {
     unsigned position = 0, tail = 0, ramp = 0;
-    bool playing = false;
 };
 Effect effects[CtrSfxMixer::EffectCount];
 Voice voices[CtrSfxMixer::EffectCount];
+uint32_t playingMask = 0;
 constexpr unsigned Chunk = 256;
 int32_t mixed[Chunk * 2]; // Single callback owner; keep off NDSP's 4 KiB stack.
 
@@ -65,8 +66,6 @@ void MixVoice(const Effect &effect, Voice &voice, unsigned count)
         }
     }
     voice.position += length - rampFrames;
-    if (voice.position == effect.frames)
-        voice.playing = false;
 }
 }
 
@@ -122,6 +121,7 @@ void CtrSfxMixer::SetEffect(unsigned id, const int16_t *pcm, unsigned frames, un
 }
 void CtrSfxMixer::ResetVoices()
 {
+    playingMask = 0;
     for (auto &voice : voices)
         voice = {};
 }
@@ -133,37 +133,57 @@ void CtrSfxMixer::Clear()
 }
 void CtrSfxMixer::Trigger(uint32_t mask)
 {
-    for (unsigned id = 0; id < EffectCount; id++)
-        if ((mask & (1u << id)) && effects[id].pcm)
-        {
-            auto &voice = voices[id];
-            // Preserve the original one voice per effect/restart semantics, with a
-            // sub-millisecond crossfade instead of a discontinuous cursor jump.
-            voice.tail = voice.position;
-            voice.ramp = voice.playing ? RampFrames : 0;
-            voice.position = 0;
-            voice.playing = true;
-        }
+    while (mask)
+    {
+        const unsigned id = std::countr_zero(mask);
+        mask &= mask - 1;
+        if (!effects[id].pcm)
+            continue;
+
+        const uint32_t bit = 1u << id;
+        auto &voice = voices[id];
+        // Restart an active effect with a short crossfade from its old cursor.
+        voice.tail = voice.position;
+        voice.ramp = (playingMask & bit) ? RampFrames : 0;
+        voice.position = 0;
+        playingMask |= bit;
+    }
 }
+
 void CtrSfxMixer::Render(int16_t *stereo, unsigned frames, int volume)
 {
-    // Accumulate in 32 bits and clip once, preserving individual gains without
-    // reducing volume as more voices join. Storage is fixed and never allocates.
     for (unsigned offset = 0; offset < frames; offset += Chunk)
     {
+        auto *output = stereo + offset * 2;
+        if (!playingMask)
+        {
+            std::fill_n(output, (frames - offset) * 2, 0);
+            return;
+        }
+
         const unsigned count = std::min(Chunk, frames - offset);
         std::fill_n(mixed, count * 2, 0);
-        for (unsigned id = 0; id < EffectCount; id++)
+        for (uint32_t active = playingMask; active; active &= active - 1)
         {
-            auto &voice = voices[id];
-            if (!voice.playing)
-                continue;
-            MixVoice(effects[id], voice, count);
+            const unsigned id = std::countr_zero(active);
+            MixVoice(effects[id], voices[id], count);
+            if (voices[id].position == effects[id].frames)
+                playingMask &= ~(1u << id);
         }
-        for (unsigned sample = 0; sample < count * 2; sample++)
+
+        // Clip only after accumulating every voice at its original gain.
+        if (volume == 100)
         {
-            const int value = mixed[sample] * volume / 100;
-            stereo[offset * 2 + sample] = int16_t(std::clamp(value, -32768, 32767));
+            for (unsigned sample = 0; sample < count * 2; ++sample)
+                output[sample] = int16_t(std::clamp<int32_t>(mixed[sample], -32768, 32767));
+        }
+        else
+        {
+            for (unsigned sample = 0; sample < count * 2; ++sample)
+            {
+                const int value = mixed[sample] * volume / 100;
+                output[sample] = int16_t(std::clamp(value, -32768, 32767));
+            }
         }
     }
 }

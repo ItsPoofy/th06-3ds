@@ -114,7 +114,11 @@ struct BulletManager
     static ChainCallbackResult OnUpdate(BulletManager *mgr);
     static ChainCallbackResult OnDraw(BulletManager *mgr);
 
-    static void DrawBulletNoHwVertex(Bullet *bullet);
+#ifdef __3DS__
+    void DrawBulletRuns();
+#else
+    static void DrawBulletNoHwVertex(Bullet *bullet, unsigned index);
+#endif
     static void DrawBullet(Bullet *bullet);
 
     void RemoveAllBullets(bool turnIntoItem);

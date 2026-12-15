@@ -22,6 +22,7 @@ struct TextHelper
     {
         Standard,
         SpellTitle,
+        RecordTitle,
         MusicTitle,
         Dialogue
     };

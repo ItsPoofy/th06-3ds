@@ -4,6 +4,7 @@
 #endif
 
 #include <cmath>
+#include <iterator>
 #include <cstring>
 
 #include "animation/AnmManager.hpp"
@@ -186,6 +187,10 @@ ChainCallbackResult Player::OnUpdate(Player *p)
         g_GameManager.DecreaseSubrank(200);
         g_EnemyManager.spellcardInfo.usedBomb = g_EnemyManager.spellcardInfo.isActive != 0;
     }
+#ifdef __3DS__
+    // Enemy contact and bullet collisions both need this frame's bomb regions.
+    p->bombCollisionBounds.Prepare(p->bombProjectiles);
+#endif
     if (p->playerState == PLAYER_STATE_DEAD)
     {
         if (p->respawnTimer != 0)
@@ -344,41 +349,31 @@ ChainCallbackResult Player::OnUpdate(Player *p)
     return CHAIN_CALLBACK_RESULT_CONTINUE;
 }
 
-i32 Player::CalcDamageToEnemy(const ZunVec3 *enemyPos, const ZunVec3 *enemyHitboxSize, bool *hitWithLazerDuringBomb)
+void Player::DamageSources::Prepare(Player &player)
 {
-    ZunVec3 bulletTopLeft;
-    i32 damage;
-    ZunVec3 enemyTopLeft;
-    i32 idx;
-    PlayerBullet *bullet;
-
-    ZunVec3 bulletBottomRight;
-    ZunVec3 enemyBottomRight;
-
-    damage = 0;
-
-    ZunVec3::SetVecCorners(&enemyTopLeft, &enemyBottomRight, enemyPos, enemyHitboxSize);
-    bullet = &this->bullets[0];
-    if (hitWithLazerDuringBomb)
+    for (auto &bullet : player.bullets)
     {
-        *hitWithLazerDuringBomb = false;
+        if (bullet.CanDamageEnemy())
+            shots[shotCount++] = {Bounds::From(bullet.position, bullet.size), &bullet};
     }
-    for (idx = 0; idx < ARRAY_SIZE_SIGNED(this->bullets); idx++, bullet++)
+    for (unsigned i = 0; i < std::size(player.bombRegionSizes); ++i)
     {
-        if (bullet->bulletState == BULLET_STATE_UNUSED ||
-            bullet->bulletState != BULLET_STATE_FIRED && bullet->bulletType != BULLET_TYPE_2)
-        {
-            continue;
-        }
+        if (player.bombRegionSizes[i].x > 0.0f)
+            regions[regionCount++] = {Bounds::From(player.bombRegionPositions[i], player.bombRegionSizes[i]), i};
+    }
+}
 
-        ZunVec3::SetVecCorners(&bulletTopLeft, &bulletBottomRight, &bullet->position, &bullet->size);
+i32 Player::CalcDamageToEnemy(const ZunVec3 *enemyPos, const ZunVec3 *enemyHitboxSize, bool *hitWithLazerDuringBomb,
+                              DamageSources &sources)
+{
+    using Bounds = DamageSources::Bounds;
+    const auto enemy = Bounds::From(*enemyPos, *enemyHitboxSize);
+    i32 damage = 0;
+    if (hitWithLazerDuringBomb)
+        *hitWithLazerDuringBomb = false;
 
-        if (bulletTopLeft.y > enemyBottomRight.y || bulletTopLeft.x > enemyBottomRight.x ||
-            bulletBottomRight.y < enemyTopLeft.y || bulletBottomRight.x < enemyTopLeft.x)
-        {
-            continue;
-        }
-        /* Bullet is hitting the enemy */
+    auto hitShot = [&](PlayerBullet *bullet)
+    {
         if (!this->bombInfo.isInUse)
         {
             damage += bullet->damage;
@@ -436,27 +431,16 @@ i32 Player::CalcDamageToEnemy(const ZunVec3 *enemyPos, const ZunVec3 *enemyHitbo
             this->unk_9e4++;
             if (this->unk_9e4 % 8 == 0)
             {
-                bulletTopLeft = *enemyPos;
+                ZunVec3 bulletTopLeft = *enemyPos;
                 bulletTopLeft.x = bullet->position.x;
 
                 g_EffectManager.SpawnParticles(PARTICLE_EFFECT_UNK_5, &bulletTopLeft, 1, COLOR_WHITE);
             }
         }
-    }
-    for (idx = 0; idx < ARRAY_SIZE_SIGNED(this->bombRegionSizes); idx++)
-    {
-        if (this->bombRegionSizes[idx].x <= 0.0f)
-        {
-            continue;
-        }
+    };
 
-        bulletTopLeft = this->bombRegionPositions[idx] - this->bombRegionSizes[idx] / 2.0f;
-        bulletBottomRight = this->bombRegionPositions[idx] + this->bombRegionSizes[idx] / 2.0f;
-        if (bulletTopLeft.x > enemyBottomRight.x || bulletBottomRight.x < enemyTopLeft.x ||
-            bulletTopLeft.y > enemyBottomRight.y || bulletBottomRight.y < enemyTopLeft.y)
-        {
-            continue;
-        }
+    auto hitRegion = [&](unsigned idx)
+    {
         damage += this->bombRegionDamages[idx];
         this->unk_838[idx] += this->bombRegionDamages[idx];
         this->unk_9e4++;
@@ -467,6 +451,48 @@ i32 Player::CalcDamageToEnemy(const ZunVec3 *enemyPos, const ZunVec3 *enemyHitbo
         if (this->bombInfo.isInUse && hitWithLazerDuringBomb)
         {
             *hitWithLazerDuringBomb = true;
+        }
+    };
+
+    // A single target needs only the original scan. Build a compact list
+    // when another target actually needs to reuse it.
+    if (++sources.targets == 1)
+    {
+        for (auto &bullet : bullets)
+        {
+            if (!bullet.CanDamageEnemy())
+                continue;
+            if (Bounds::From(bullet.position, bullet.size).Intersects(enemy))
+                hitShot(&bullet);
+        }
+        for (unsigned i = 0; i < std::size(bombRegionSizes); ++i)
+        {
+            if (bombRegionSizes[i].x > 0.0f &&
+                Bounds::From(bombRegionPositions[i], bombRegionSizes[i]).Intersects(enemy))
+                hitRegion(i);
+        }
+    }
+    else
+    {
+        if (sources.targets == 2)
+            sources.Prepare(*this);
+        for (unsigned i = 0; i < sources.shotCount; ++i)
+        {
+            auto &shot = sources.shots[i];
+            if (!shot.bullet || !shot.bounds.Intersects(enemy))
+                continue;
+            auto *bullet = shot.bullet;
+            hitShot(bullet);
+            if (bullet->bulletType == BULLET_TYPE_2)
+                shot.bounds = Bounds::From(bullet->position, bullet->size);
+            else if (bullet->bulletState != BULLET_STATE_FIRED)
+                shot.bullet = nullptr;
+        }
+        for (unsigned i = 0; i < sources.regionCount; ++i)
+        {
+            const auto &region = sources.regions[i];
+            if (region.bounds.Intersects(enemy))
+                hitRegion(region.index);
         }
     }
     return damage;
@@ -1198,6 +1224,7 @@ FireBulletResult Player::FireBulletMarisaB(Player *player, PlayerBullet *bullet,
     return player->FireSingleBullet(player, bullet, bulletIdx, framesSinceLastBullet, g_CharacterPowerDataMarisaB);
 }
 
+#ifndef __3DS__
 i32 Player::CheckGraze(const ZunVec3 *center, const ZunVec3 *size) const
 {
     ZunVec3 bombBottomRight;
@@ -1211,10 +1238,6 @@ i32 Player::CheckGraze(const ZunVec3 *center, const ZunVec3 *size) const
     bulletTopLeft.y = center->y - size->y / 2.0f - 20.0f;
     bulletBottomRight.x = center->x + size->x / 2.0f + 20.0f;
     bulletBottomRight.y = center->y + size->y / 2.0f + 20.0f;
-#ifdef __3DS__
-    if (bombCollisionBounds.Intersects(bulletTopLeft.x, bulletTopLeft.y, bulletBottomRight.x, bulletBottomRight.y))
-        return 2;
-#else
     bombProjectile = this->bombProjectiles;
 
     for (i = 0; i < ARRAY_SIZE_SIGNED(this->bombProjectiles); i++, bombProjectile++)
@@ -1236,7 +1259,6 @@ i32 Player::CheckGraze(const ZunVec3 *center, const ZunVec3 *size) const
         }
     }
 
-#endif
     if (this->playerState == PLAYER_STATE_DEAD || this->playerState == PLAYER_STATE_SPAWNING)
     {
         return 0;
@@ -1250,6 +1272,7 @@ i32 Player::CheckGraze(const ZunVec3 *center, const ZunVec3 *size) const
     this->ScoreGraze(center);
     return 1;
 }
+#endif
 
 i32 Player::CalcKillBoxCollision(const ZunVec3 *bulletCenter, const ZunVec3 *bulletSize)
 {

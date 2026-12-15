@@ -418,11 +418,6 @@ void Gui::ShowSpellcard(i32 spellcardSprite, const char *spellcardName)
     g_AnmManager->SetAndExecuteScriptIdx(&this->impl->enemySpellcardName, ANM_SCRIPT_TEXT_ENEMY_SPELLCARD_NAME);
     ticks[1] = svcGetSystemTick();
 #ifdef __3DS__
-    CtrBossSpellHud::Begin();
-    CtrClassicBossHud::BeginSpell();
-#endif
-    ticks[2] = svcGetSystemTick();
-#ifdef __3DS__
     if (PortPresentation())
     {
         const bool modernBossBar =
@@ -434,12 +429,18 @@ void Gui::ShowSpellcard(i32 spellcardSprite, const char *spellcardName)
 #endif
         g_AnmManager->DrawStringFormat(&this->impl->enemySpellcardName, 0xfff0f0, COLOR_RGB(COLOR_BLACK), "%s",
                                        spellcardName);
+    ticks[2] = svcGetSystemTick();
+#ifdef __3DS__
+    // The Bonus and History row goes below the rendered title, so it reads the title's height.
+    CtrBossSpellHud::Begin();
+    CtrClassicBossHud::BeginSpell();
+#endif
     ticks[3] = svcGetSystemTick();
     this->blueSpellcardBarLength = SpellcardBarLength(spellcardName);
     ticks[4] = svcGetSystemTick();
     g_SoundPlayer.PlaySoundByIdx(SOUND_BOMB);
     ticks[5] = svcGetSystemTick();
-    TempTiming("spell decor/hud/text/bar/sound", ticks, 6);
+    TempTiming("spell decor/text/hud/bar/sound", ticks, 6);
     return;
 }
 

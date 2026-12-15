@@ -1,4 +1,5 @@
 #pragma once
+#include <type_traits>
 
 #include "animation/AnmManager.hpp"
 #include "animation/AnmVm.hpp"
@@ -92,6 +93,13 @@ struct PlayerBullet
     i16 bulletType;
     i16 unk_152;
     i16 spawnPositionIdx;
+
+    bool CanDamageEnemy() const
+    {
+        if (bulletState == BULLET_STATE_UNUSED)
+            return false;
+        return bulletState == BULLET_STATE_FIRED || bulletType == BULLET_TYPE_2;
+    }
 
     void MoveHorizontal(f32 *position)
     {
@@ -188,11 +196,35 @@ struct Player
 
     f32 AngleFromPlayer(const ZunVec3 *pos) const;
     f32 AngleToPlayer(const ZunVec3 *pos) const;
+#ifdef __3DS__
+    i32 CheckGraze(const ZunVec3 *center, const ZunVec3 *size) const
+    {
+        // Bombs can collect bullets far from the player. Otherwise reject
+        // distant rows before loading the horizontal bounds.
+        const float bottom = center->y + size->y * 0.5f + 20.0f;
+        const float top = center->y - size->y * 0.5f - 20.0f;
+        const bool outside = hitboxTopLeft.y > bottom || hitboxBottomRight.y < top;
+        if (outside && !bombCollisionBounds.count)
+            return 0;
+        const float right = center->x + size->x * 0.5f + 20.0f;
+        const float left = center->x - size->x * 0.5f - 20.0f;
+        if (bombCollisionBounds.Intersects(left, top, right, bottom))
+            return 2;
+        if (outside || playerState == PLAYER_STATE_DEAD || playerState == PLAYER_STATE_SPAWNING ||
+            hitboxTopLeft.x > right || hitboxBottomRight.x < left)
+            return 0;
+        ScoreGraze(center);
+        return 1;
+    }
+#else
     i32 CheckGraze(const ZunVec3 *center, const ZunVec3 *size) const;
+#endif
     i32 CalcKillBoxCollision(const ZunVec3 *bulletCenter, const ZunVec3 *bulletSize);
     i32 CalcLaserHitbox(const ZunVec3 *laserCenter, const ZunVec3 *laserSize, const ZunVec3 *rotation, f32 angle,
                         i32 canGraze);
-    i32 CalcDamageToEnemy(const ZunVec3 *enemyPos, const ZunVec3 *enemySize, bool *unk);
+    struct DamageSources;
+    i32 CalcDamageToEnemy(const ZunVec3 *enemyPos, const ZunVec3 *enemySize, bool *hitDuringBomb,
+                          DamageSources &sources);
     i32 CalcItemBoxCollision(const ZunVec3 *center, const ZunVec3 *size) const;
     void ScoreGraze(const ZunVec3 *center) const;
     void Die();
@@ -252,6 +284,43 @@ struct Player
         *y += g_GameManager.arcadeRegionTopLeftPos.y;
         sprite->pos.z = 0.0;
     };
+};
+
+// One enemy update pass, in original slot order. Shots can change size or
+// stop dealing damage after a hit, so keep references to the live shots.
+struct Player::DamageSources
+{
+    struct Bounds
+    {
+        float left, top, right, bottom;
+
+        static Bounds From(const ZunVec3 &center, const ZunVec3 &size)
+        {
+            return {center.x - size.x * .5f, center.y - size.y * .5f, center.x + size.x * .5f, center.y + size.y * .5f};
+        }
+
+        bool Intersects(const Bounds &other) const
+        {
+            return !(top > other.bottom || left > other.right || bottom < other.top || right < other.left);
+        }
+    };
+    struct Shot
+    {
+        Bounds bounds;
+        PlayerBullet *bullet;
+    };
+    struct Region
+    {
+        Bounds bounds;
+        unsigned index;
+    };
+    Shot shots[std::extent_v<decltype(Player::bullets)>];
+    Region regions[std::extent_v<decltype(Player::bombRegionSizes)>];
+    unsigned shotCount = 0;
+    unsigned regionCount = 0;
+    unsigned targets = 0;
+
+    void Prepare(Player &player);
 };
 
 extern Player g_Player;

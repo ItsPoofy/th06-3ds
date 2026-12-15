@@ -203,6 +203,9 @@ ChainCallbackResult ResultScreen::OnUpdate(ResultScreen *resultScreen)
     AnmVm *vm;
     i32 i;
 #ifdef __3DS__
+    // Keep the outgoing panel through the fade, including keyboard and save exits.
+    if (resultScreen->resultScreenState != RESULT_SCREEN_STATE_EXITING)
+        resultScreen->lastResultScreenState = resultScreen->resultScreenState;
     CtrRecordsFlow::AdvanceUpdate();
 #endif
     switch (resultScreen->resultScreenState)
@@ -534,6 +537,14 @@ ZunResult ResultScreen::AddedCallback(ResultScreen *resultScreen)
     if (resultScreen->resultScreenState != RESULT_SCREEN_STATE_EXIT)
     {
 
+#ifdef __3DS__
+        // OG gameplay uses 256x16 text rows. Records need independent, wider
+        // rows even in OG mode. Gui reloads its own canvas on the next run.
+        if (g_Supervisor.curState == SUPERVISOR_STATE_RESULTSCREEN &&
+            g_AnmManager->sprites[ANM_SCRIPT_TEXT_RESULTSCREEN_CHARACTER_NAME].textureWidth < 512 &&
+            g_AnmManager->LoadAnm(ANM_FILE_TEXT, "data/text.anm", ANM_OFFSET_TEXT) != ZUN_SUCCESS)
+            return ZUN_ERROR;
+#endif
         if (g_AnmManager->LoadSurface(0, "data/result/result.jpg") != ZUN_SUCCESS)
         {
             return ZUN_ERROR;

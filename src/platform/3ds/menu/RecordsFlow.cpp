@@ -342,12 +342,12 @@ void CtrRecordsFlow::UpdateSpells(ResultScreen &screen)
 bool CtrRecordsFlow::Draw(ResultScreen &screen)
 {
     auto *resultScreen = &screen;
-    const bool board = IsRecordsBoard(resultScreen->resultScreenState) ||
-                       resultScreen->resultScreenState == RESULT_SCREEN_STATE_EXITING;
-    const bool nameEntry = resultScreen->resultScreenState == RESULT_SCREEN_STATE_WRITING_HIGHSCORE_NAME;
-    const bool spellCards = resultScreen->resultScreenState == RESULT_SCREEN_STATE_SPELLCARDS;
+    const auto state = screen.DisplayState();
+    const bool board = IsRecordsBoard(state);
+    const bool nameEntry = state == RESULT_SCREEN_STATE_WRITING_HIGHSCORE_NAME;
+    const bool spellCards = state == RESULT_SCREEN_STATE_SPELLCARDS;
     const bool records = board || nameEntry || spellCards;
-    const bool savingReplay = CtrReplayPanel::Saving(resultScreen->resultScreenState);
+    const bool savingReplay = CtrReplayPanel::Saving(state);
     if (records)
         CtrRecordsPanel::ShowTitle(-30 + 30 * std::min(1.f, float(enterFrame) / TitleFrames));
     if (savingReplay)

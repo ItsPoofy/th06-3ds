@@ -15,6 +15,10 @@
 #include "core/inttypes.hpp"
 #ifdef __3DS__
 #include "platform/3ds/rendering/SpriteVertex.hpp"
+namespace CtrSpriteTransform
+{
+struct BulletShape;
+}
 #endif
 
 #define TEX_FMT_UNKNOWN 0u
@@ -23,6 +27,9 @@
 #define TEX_FMT_R5G6B5 3u
 #define TEX_FMT_R8G8B8 4u
 #define TEX_FMT_A4R4G4B4 5u
+
+struct AsciiManagerPopup;
+struct RawStageQuadBasic;
 
 struct TextureData
 {
@@ -194,6 +201,9 @@ struct AnmManager
     void TakeScreenshotIfRequested();
     void TakeScreenshot(i32 textureId, i32 left, i32 top, i32 width, i32 height);
 
+#ifdef __3DS__
+    void PrepareStaticSprite(AnmVm &vm, i32 scriptIndex);
+#endif
     void SetAndExecuteScript(AnmVm *vm, const AnmRawInstr *beginingOfScript);
     void SetAndExecuteScriptIdx(AnmVm *vm, i32 anmFileIdx)
     {
@@ -391,10 +401,33 @@ struct AnmManager
     void DrawStringFormat2(AnmVm *vm, ZunColor textColor, ZunColor shadowColor, const char *fmt, ...);
     void DrawVmTextFmt(AnmVm *vm, ZunColor textColor, ZunColor shadowColor, const char *fmt, ...);
     ZunResult DrawNoRotation(const AnmVm *vm);
-    ZunResult DrawOrthographic(const AnmVm *vm, bool roundToPixel);
     ZunResult DrawFacingCamera(const AnmVm *vm);
     ZunResult Draw2(const AnmVm *vm);
+#ifdef __3DS__
+    const AsciiManagerPopup *DrawScoreRun(AnmVm &vm, const AsciiManagerPopup *first, const AsciiManagerPopup *end);
+#endif
     ZunResult Draw3(const AnmVm *vm);
+#ifdef __3DS__
+    struct StageQuad
+    {
+        const RawStageQuadBasic *quad;
+        const RawStageQuadBasic *next;
+        unsigned count;
+        ZunVec3 corners[4];
+        float anchorX, anchorY;
+    };
+    struct RotatedBullet
+    {
+        const AnmVm *vm;
+        CtrSpriteTransform::BulletShape *shape;
+    };
+    void DrawRepeatedSprite(const AnmVm *vm, const ZunVec3 *positions, unsigned count);
+    void DrawEffectRun(const AnmVm *const *effects, unsigned count);
+    void DrawRotatedRun(const RotatedBullet *bullets, unsigned count);
+    void DrawRotatedBullet(const AnmVm *vm, CtrSpriteTransform::BulletShape &shape);
+    const RawStageQuadBasic *DrawStageRun(const RawStageQuadBasic *first, AnmVm *vm, StageQuad *shapes,
+                                         unsigned capacity, const ZunVec3Raw &instance, const ZunVec3 &camera);
+#endif
 
     void LoadSprite(u32 spriteIdx, const AnmLoadedSprite *sprite);
     ZunResult SetActiveSprite(AnmVm *vm, u32 spriteIdx);
@@ -474,6 +507,16 @@ struct AnmManager
     // GfxInterface *gfxBackend;
 
   private:
+    ZunResult DrawUnroundedQuad(const AnmVm *vm);
+    void PrepareOrthographic(const AnmVm *vm);
+    void PrepareSpriteState(const AnmVm *vm, bool setAttributes);
+    void PreparePerspective(const AnmVm *vm, bool refreshAttributes);
+    ZunResult SubmitPerspective(const AnmVm *vm, const ZunMatrix &world, bool refreshAttributes);
+    ZunResult SubmitOrthographic(const AnmVm *vm);
+#ifdef __3DS__
+    BatchedVertex *ReserveSpriteQuads(unsigned count);
+#endif
+
     bool IsSpriteTransparent(const AnmVm *vm) const
     {
 #ifdef __3DS__
