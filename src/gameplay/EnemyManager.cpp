@@ -103,6 +103,7 @@ Enemy *EnemyManager::SpawnEnemy(i32 eclSubId, const ZunVec3 *pos, i16 life, i16 
         if (newEnemy->flags.active)
             continue;
 
+        this->liveSlots.Include(idx);
         *newEnemy = this->enemyTemplate;
 
         if (0 <= life)
@@ -364,8 +365,8 @@ bool Enemy::HandleLifeCallback()
         this->bulletRankAmount2High = 0;
         this->stackDepth = 0;
 
-        curEnemy = g_EnemyManager.enemies;
-        for (i = 0; i < ARRAY_SIZE_SIGNED(g_EnemyManager.enemies) - 1; i++, curEnemy++)
+        const ActiveRange &live = g_EnemyManager.liveSlots;
+        for (i = live.first, curEnemy = g_EnemyManager.enemies + i; (unsigned)i < live.end; i++, curEnemy++)
         {
             if (!curEnemy->flags.active)
             {
@@ -424,8 +425,8 @@ bool Enemy::HandleTimerCallback()
             g_BulletManager.RemoveAllBullets(0);
         }
 
-        curEnemy = g_EnemyManager.enemies;
-        for (i = 0; i < ARRAY_SIZE_SIGNED(g_EnemyManager.enemies) - 1; i++, curEnemy++)
+        const ActiveRange &live = g_EnemyManager.liveSlots;
+        for (i = live.first, curEnemy = g_EnemyManager.enemies + i; (unsigned)i < live.end; i++, curEnemy++)
         {
             if (!curEnemy->flags.active)
             {
@@ -549,7 +550,8 @@ ChainCallbackResult EnemyManager::OnUpdate(EnemyManager *mgr)
     if (!Practice::Completion::Active())
 #endif
         mgr->RunEclTimeline();
-    for (curEnemy = &mgr->enemies[0], enemyIdx = 0; enemyIdx < ARRAY_SIZE_SIGNED(mgr->enemies) - 1;
+    // ECL may spawn enemies, so the end is reread to keep slot order.
+    for (enemyIdx = mgr->liveSlots.first, curEnemy = mgr->enemies + enemyIdx; (unsigned)enemyIdx < mgr->liveSlots.end;
          enemyIdx++, curEnemy++)
     {
         if (!curEnemy->flags.active)
@@ -798,6 +800,7 @@ ChainCallbackResult EnemyManager::OnUpdate(EnemyManager *mgr)
             curEnemy->bossTimer.Tick();
         }
     }
+    mgr->liveSlots.Trim([&](unsigned slot) { return mgr->enemies[slot].flags.active; });
     mgr->enemyCount = activeEnemyCount;
 #ifdef __3DS__
     if (!Practice::Completion::Active())
@@ -839,8 +842,8 @@ ChainCallbackResult EnemyManager::OnDraw(EnemyManager *mgr)
     i32 curEnemyVmIdx;
     i32 curEnemyIdx;
 
-    for (curEnemy = &mgr->enemies[0], curEnemyIdx = 0; curEnemyIdx < ARRAY_SIZE_SIGNED(mgr->enemies) - 1;
-         curEnemyIdx++, curEnemy++)
+    for (curEnemyIdx = mgr->liveSlots.first, curEnemy = mgr->enemies + curEnemyIdx;
+         (unsigned)curEnemyIdx < mgr->liveSlots.end; curEnemyIdx++, curEnemy++)
     {
         if (!curEnemy->flags.active)
         {

@@ -47,7 +47,7 @@ struct ItemManager
     Item items[513];
     i32 nextIndex;
     u32 itemCount = 0;
-    ActiveRange activeItems;
+    SlotMask<513> activeItems;
 };
 
 extern ItemManager g_ItemManager;

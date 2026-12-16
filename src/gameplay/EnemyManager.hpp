@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/ActiveRange.hpp"
 #include "core/Chain.hpp"
 #include "gameplay/EclManager.hpp"
 #include "gameplay/Enemy.hpp"
@@ -34,6 +35,8 @@ struct EnemyManager
     const char *stgEnm2AnmFilename;
     Enemy enemyTemplate;
     Enemy enemies[257];
+    // Every active enemy lies inside this slot range.
+    ActiveRange liveSlots;
     Enemy *bosses[8];
     u16 randomItemSpawnIndex;
     u16 randomItemTableIndex;

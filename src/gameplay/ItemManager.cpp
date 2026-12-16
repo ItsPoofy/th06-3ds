@@ -129,7 +129,7 @@ void ItemManager::OnUpdate()
     i32 itemAcquired;
 
     itemAcquired = false;
-    for (unsigned slot = activeItems.first; slot < activeItems.end; ++slot)
+    for (unsigned slot = activeItems.Next(0); slot < std::size(items); slot = activeItems.Next(slot + 1))
     {
         curItem = &items[slot];
         if (!curItem->isInUse)
@@ -190,6 +190,7 @@ void ItemManager::OnUpdate()
         if (g_GameManager.arcadeRegionSize.y + (f32)GAME_REGION_TOP <= curItem->currentPosition.y)
         {
             curItem->isInUse = 0;
+            activeItems.Exclude(slot);
             --itemCount;
             g_GameManager.DecreaseSubrank(3);
             continue;
@@ -372,6 +373,7 @@ void ItemManager::OnUpdate()
                 break;
             }
             curItem->isInUse = 0;
+            activeItems.Exclude(slot);
             --itemCount;
             itemAcquired = true;
             continue;
@@ -380,7 +382,6 @@ void ItemManager::OnUpdate()
         if (curItem->sprite.currentInstruction)
             g_AnmManager->ExecuteScript(&curItem->sprite);
     }
-    activeItems.Trim([&](unsigned i) { return items[i].isInUse; });
     if (itemAcquired)
     {
         g_SoundPlayer.PlaySoundByIdx(SOUND_15);
@@ -393,7 +394,7 @@ void ItemManager::RemoveAllItems()
     if (!itemCount)
         return;
 
-    for (unsigned slot = activeItems.first; slot < activeItems.end; ++slot)
+    for (unsigned slot = activeItems.Next(0); slot < std::size(items); slot = activeItems.Next(slot + 1))
     {
         if (items[slot].isInUse)
             items[slot].state = 1;
@@ -422,7 +423,7 @@ void ItemManager::OnDraw()
     const bool buffered = !(g_Supervisor.cfg.opts & (1u << GCOS_DONT_USE_VERTEX_BUF));
     const auto &view = g_Supervisor.viewport;
 #endif
-    for (unsigned slot = activeItems.first; slot < activeItems.end; ++slot)
+    for (unsigned slot = activeItems.Next(0); slot < std::size(items); slot = activeItems.Next(slot + 1))
     {
         curItem = &items[slot];
         if (curItem->isInUse == 0)

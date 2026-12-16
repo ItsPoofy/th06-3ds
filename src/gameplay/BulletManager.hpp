@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animation/AnmVm.hpp"
+#include "core/ActiveRange.hpp"
 #include "core/ZunResult.hpp"
 #include "core/inttypes.hpp"
 #include <bit>
@@ -169,6 +170,7 @@ struct BulletManager
     void ReleaseBullet(unsigned index);
 
     Laser lasers[64];
+    SlotMask<64> laserSlots;
     i32 nextBulletIndex;
     i32 bulletCount;
     ZunTimer time;

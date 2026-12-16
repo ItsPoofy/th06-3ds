@@ -1026,8 +1026,8 @@ ZunResult EclManager::RunEcl(Enemy *enemy)
                                           enemyCreateInstr->itemDrop, enemyCreateInstr->score);
                 break;
             case ECL_OPCODE_ENEMYKILLALL:
-                for (local_b4 = &g_EnemyManager.enemies[0], local_b8 = 0;
-                     local_b8 < ARRAY_SIZE_SIGNED(g_EnemyManager.enemies) - 1; local_b8++, local_b4++)
+                for (local_b8 = g_EnemyManager.liveSlots.first, local_b4 = g_EnemyManager.enemies + local_b8;
+                     (unsigned)local_b8 < g_EnemyManager.liveSlots.end; local_b8++, local_b4++)
                 {
                     if (!local_b4->flags.active)
                     {

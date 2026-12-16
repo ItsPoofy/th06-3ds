@@ -261,11 +261,12 @@ Effect *EffectManager::SpawnParticles(i32 effectIdx, const ZunVec3 *pos, i32 cou
 ChainCallbackResult EffectManager::OnUpdate(EffectManager *mgr)
 {
     mgr->activeEffects = 0;
-    for (unsigned index = mgr->occupied.first; index < mgr->occupied.end; ++index)
+    for (unsigned index = mgr->occupied.Next(0); index < std::size(mgr->effects); index = mgr->occupied.Next(index + 1))
     {
         auto *effect = &mgr->effects[index];
         if (effect->inUseFlag == 0)
         {
+            mgr->occupied.Exclude(index);
             continue;
         }
 
@@ -281,8 +282,9 @@ ChainCallbackResult EffectManager::OnUpdate(EffectManager *mgr)
         }
 
         effect->timer.Tick();
+        if (effect->inUseFlag == 0)
+            mgr->occupied.Exclude(index);
     }
-    mgr->occupied.Trim([&](unsigned i) { return mgr->effects[i].inUseFlag; });
 
     return CHAIN_CALLBACK_RESULT_CONTINUE;
 }
@@ -299,7 +301,7 @@ ChainCallbackResult EffectManager::OnDraw(EffectManager *mgr)
     };
     const bool buffered = !(g_Supervisor.cfg.opts & (1u << GCOS_DONT_USE_VERTEX_BUF));
 #endif
-    for (unsigned index = mgr->occupied.first; index < mgr->occupied.end; ++index)
+    for (unsigned index = mgr->occupied.Next(0); index < std::size(mgr->effects); index = mgr->occupied.Next(index + 1))
     {
         auto *effect = &mgr->effects[index];
         if (effect->inUseFlag == 0)

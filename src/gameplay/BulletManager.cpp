@@ -362,7 +362,8 @@ void BulletManager::RemoveAllBullets(bool turnIntoItem)
         }
     }
 
-    for (laser = this->lasers, i = 0; i < ARRAY_SIZE_SIGNED(this->lasers); i++, laser++)
+    for (i = laserSlots.Next(0), laser = lasers + i; i < ARRAY_SIZE_SIGNED(lasers);
+         i = laserSlots.Next(i + 1), laser = lasers + i)
     {
         if (!laser->inUse)
         {
@@ -439,8 +440,8 @@ i32 BulletManager::DespawnBullets(i32 maxBonusScore, bool awardPoints)
         bullet.state = 5;
     }
 
-    laser = &this->lasers[0];
-    for (i = 0; i < ARRAY_SIZE_SIGNED(this->lasers); i++, laser++)
+    for (i = laserSlots.Next(0), laser = lasers + i; i < ARRAY_SIZE_SIGNED(lasers);
+         i = laserSlots.Next(i + 1), laser = lasers + i)
     {
         if (!laser->inUse)
         {
@@ -530,6 +531,7 @@ Laser *BulletManager::SpawnLaserPattern(const EnemyLaserShooter *bulletProps)
         laser->pos = bulletProps->position;
         laser->color = bulletProps->spriteOffset;
         laser->inUse = true;
+        laserSlots.Include(idx);
         laser->angle = bulletProps->angle;
 
         if (bulletProps->type == 0)
@@ -889,11 +891,12 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
     }
     mgr->bulletCount = activeBulletCount;
 
-    curLaser = &mgr->lasers[0];
-    for (idx = 0; idx < ARRAY_SIZE_SIGNED(mgr->lasers); idx++, curLaser++)
+    for (idx = mgr->laserSlots.Next(0), curLaser = mgr->lasers + idx; idx < ARRAY_SIZE_SIGNED(mgr->lasers);
+         idx = mgr->laserSlots.Next(idx + 1), curLaser = mgr->lasers + idx)
     {
         if (!curLaser->inUse)
         {
+            mgr->laserSlots.Exclude(idx);
             continue;
         }
 
@@ -1043,7 +1046,8 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
 
     g_AnmManager->SetDepthFunc(DEPTH_FUNC_ALWAYS);
 
-    for (curLaser = &mgr->lasers[0], idx = 0; idx < ARRAY_SIZE_SIGNED(mgr->lasers); idx++, curLaser++)
+    for (idx = mgr->laserSlots.Next(0), curLaser = mgr->lasers + idx; idx < ARRAY_SIZE_SIGNED(mgr->lasers);
+         idx = mgr->laserSlots.Next(idx + 1), curLaser = mgr->lasers + idx)
     {
         if (!curLaser->inUse)
         {

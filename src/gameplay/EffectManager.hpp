@@ -36,7 +36,7 @@ struct EffectManager
     i32 nextIndex;
     i32 activeEffects;
     Effect effects[513];
-    ActiveRange occupied;
+    SlotMask<513> occupied;
 
     EffectManager();
 
