@@ -31,6 +31,9 @@ AccessControlInfo:
     - dsp::DSP
     - cfg:u
     - ptm:u
+    - soc:U
+    - ps:ps
+    - am:net
 SystemControlInfo:
   StackSize: 0x80000
   SaveDataSize: 0K

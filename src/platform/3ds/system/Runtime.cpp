@@ -1,3 +1,4 @@
+#include <bunbunmaru.hpp>
 #include "platform/3ds/system/Runtime.hpp"
 #include "platform/3ds/system/GameLoop.hpp"
 #include "platform/3ds/system/DisplaySettings.hpp"
@@ -51,12 +52,14 @@ void CtrRuntime::LoadingCheckpoint(const char *operation, int stage)
              heap.uordblks / 1024, static_cast<unsigned long>(linearSpaceFree() / 1024));
     Log(message);
 }
-bool CtrRuntime::Initialize()
+bool CtrRuntime::Initialize(const char *launchPath)
 {
     osSetSpeedupEnable(true);
     mkdir("sdmc:/3ds", 0755);
     mkdir("sdmc:/3ds/th06", 0755);
     if (chdir("sdmc:/3ds/th06"))
+        return false;
+    if (!Bunbunmaru::Initialize(launchPath))
         return false;
     FILE *f = fopen("startup.log", "w");
     if (f)
@@ -113,7 +116,7 @@ bool CtrRuntime::Initialize()
 }
 bool CtrRuntime::Poll()
 {
-    if (!aptMainLoop())
+    if (Bunbunmaru::ExitRequested() || !aptMainLoop())
         return false;
     hidScanInput();
     CtrTouch::Scan();

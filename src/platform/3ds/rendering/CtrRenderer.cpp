@@ -1,3 +1,4 @@
+#include <bunbunmaru.hpp>
 #include "platform/3ds/diagnostics/Performance.hpp"
 #include "platform/3ds/rendering/SceneComposition.hpp"
 #include "platform/3ds/rendering/SceneResolution.hpp"
@@ -176,6 +177,7 @@ CtrRenderer::~CtrRenderer()
     textures.clear();
     retired.clear();
     CtrTexture::CollectRetired();
+    Bunbunmaru::Shutdown();
     CtrPresentation::Shutdown();
     CtrTexture::CollectRetired();
     menuLayer.Shutdown();

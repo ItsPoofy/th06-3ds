@@ -2,12 +2,12 @@
 
 ## Build the 3DSX
 
-Install [devkitPro](https://devkitpro.org/wiki/Getting_Started), the `3ds-dev` group, and the 3DS libraries for SDL2, SDL2_image, and SDL2_ttf. Install CMake, Ninja, and Python 3. Set `DEVKITPRO` and `DEVKITARM` to your SDK folders.
+Install [devkitPro](https://devkitpro.org/wiki/Getting_Started), the `3ds-dev` group, and the 3DS libraries for SDL2, SDL2_image, and SDL2_ttf. Install CMake, Ninja, and Python 3. Install the Python build dependencies with `python -m pip install Pillow certifi`. CMake fetches Mbed TLS 3.6.8 and verifies its SHA-256. Set `BUNBUNMARU_TLS_ARCHIVE` to a local archive for offline builds. Set `DEVKITPRO` and `DEVKITARM` to your SDK folders.
 
-Clone the repository:
+Clone the repository with Prismriver and Bunbunmaru.
 
 ```sh
-git clone https://github.com/ItsPoofy/th06-3ds.git
+git clone --recurse-submodules https://github.com/ItsPoofy/th06-3ds.git
 cd th06-3ds
 ```
 
@@ -59,4 +59,11 @@ csc /optimize+ /reference:VGAudio.dll /out:PrepareAudio.exe tools/PrepareAudio.c
 
 Copy `PrepareAudio.exe` and `VGAudio.dll` to `tools/converter/resources/` before building the converter.
 
-Keep generated assets, PC game files, saves, settings, and crash dumps outside the repository. Publish `TH06-Asset-Converter.exe`, `th06.3dsx`, and `th06.cia` as release downloads.
+Keep generated assets, PC game files, saves, settings, and crash dumps outside the repository. Set the release version in `updates.json` before building the public binaries. Run the following commands from the repository root with empty output directories outside the checkout.
+
+```sh
+python tools/update_assets.py ../th06-update-ui
+python external/Bunbunmaru/package.py updates.json build ../th06-update-ui ../th06-update
+```
+
+Create a draft release with a matching `vX.Y.Z` tag. Upload the contents of `../th06-update` and the Windows converter before publishing. The release workflow checks the manifest and can generate missing update packages from the public binaries.

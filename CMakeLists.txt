@@ -91,7 +91,11 @@ target_compile_options(th06 PRIVATE -O3 -ffunction-sections -fdata-sections -fno
 target_link_options(th06 PRIVATE -Wl,--gc-sections -Wl,-Map,th06.map)
 target_link_libraries(th06 PRIVATE SDL2::SDL2main SDL2_image::SDL2_image-static
     SDL2_ttf::SDL2_ttf-static SDL2::SDL2-static citro2d citro3d freetype png bz2 z ctru m)
-add_subdirectory(external/touhou-3ds-renderer)
+# Prismriver
+add_subdirectory(external/Prismriver)
+set(BUNBUNMARU_EMBEDDED "${TH06_EMBED_ASSETS}")
+add_subdirectory(external/Bunbunmaru)
+target_link_libraries(th06 PRIVATE bunbunmaru)
 # Sprite colors are swizzled on the CPU (CtrGraphics::SpriteColor).
 touhou_ctr_add_sprite_shader(th06 COLOR rgba)
 ctr_generate_smdh(OUTPUT th06.smdh NAME "Touhou 6" DESCRIPTION "Touhou 6 for the 3DS" AUTHOR "ItsPoofy" ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon.png")

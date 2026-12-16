@@ -1,6 +1,8 @@
 """Package the asset-free ELF for a homebrew-enabled Nintendo 3DS."""
 import argparse
+import json
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
 import wave
@@ -12,6 +14,9 @@ parser.add_argument('--bannertool', default='bannertool')
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 build = args.build.resolve()
+port = json.loads((root/'updates.json').read_text())
+major, minor, patch = map(int, port['version'].split('.'))
+version = major << 10 | minor << 4 | patch
 with tempfile.TemporaryDirectory(prefix='th06-banner-') as temporary:
     silence = Path(temporary)/'silence.wav'
     with wave.open(str(silence), 'wb') as wav:
@@ -21,5 +26,13 @@ with tempfile.TemporaryDirectory(prefix='th06-banner-') as temporary:
                     '-a', str(silence), '-o', str(build/'th06.bnr')], check=True)
 subprocess.run([args.makerom, '-f', 'cia', '-o', str(build/'th06.cia'), '-rsf', str(root/'packaging/th06.rsf'),
                 '-target', 't', '-elf', str(build/'th06.elf'), '-icon', str(build/'th06.smdh'),
-                '-banner', str(build/'th06.bnr'), '-desc', 'app:4', '-ver', str((1 << 10) | (1 << 4))], check=True)
+                '-banner', str(build/'th06.bnr'), '-desc', 'app:4', '-ver', str(version)], check=True)
+with (build/'th06.cia').open('rb') as cia:
+    header, _, _, certificates, ticket = struct.unpack('<IHHII', cia.read(16))
+    tmd = sum((size + 63) & ~63 for size in (header, certificates, ticket))
+    cia.seek(tmd + 0x18c)
+    title = int.from_bytes(cia.read(8), 'big')
+    cia.seek(tmd + 0x1dc)
+    if title != int(port['title'], 0) or int.from_bytes(cia.read(2), 'big') != version:
+        raise ValueError('Unexpected CIA title or version. Use makerom v0.18.4.')
 print(build/'th06.cia')

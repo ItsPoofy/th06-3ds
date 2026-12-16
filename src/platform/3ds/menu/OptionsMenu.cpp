@@ -1,3 +1,4 @@
+#include <bunbunmaru.hpp>
 #include "platform/3ds/menu/MenuTiming.hpp"
 #include "platform/3ds/menu/OptionsMenu.hpp"
 #include "platform/3ds/menu/OptionActions.hpp"
@@ -208,7 +209,7 @@ const char *CtrOptions::Heading(int index)
 }
 const char *CtrOptions::Label(int row)
 {
-    return page < 0 ? (row < PageCount() ? Heading(row) : "Back") : Definition(At(row)).label;
+    return page < 0 ? (row < PageCount() ? Heading(row) : "Check for Updates") : Definition(At(row)).label;
 }
 std::string CtrOptions::Value(int row)
 {
@@ -226,6 +227,11 @@ bool CtrOptions::Adjustable(int row)
 }
 int CtrOptions::Update(MainMenu &menu)
 {
+    if (Bunbunmaru::Active())
+    {
+        Bunbunmaru::Input();
+        return 0;
+    }
     const int count = RowCount();
     MainMenu::MoveCursor(&menu, count);
     if (menu.stateTimer < CtrMenuTiming::Frames)
@@ -234,6 +240,11 @@ int CtrOptions::Update(MainMenu &menu)
         menu.cursor = count - 1;
     int direction = WAS_PRESSED_PERIODIC(TH_BUTTON_LEFT) ? -1 : WAS_PRESSED_PERIODIC(TH_BUTTON_RIGHT) ? 1 : 0;
     const bool select = WAS_PRESSED(TH_BUTTON_SELECTMENU);
+    if (page < 0 && menu.cursor == PageCount() && select && !WAS_PRESSED(TH_BUTTON_RETURNMENU))
+    {
+        Bunbunmaru::Check();
+        return 0;
+    }
     if (page < 0 && menu.cursor < PageCount())
     {
         if (select)

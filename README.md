@@ -55,6 +55,12 @@ Screenshots taken in Azahar.
 
 [![Download the latest CIA with FBI](docs/download-cia-qr.png)](https://github.com/ItsPoofy/th06-3ds/releases/latest/download/th06.cia)
 
+## Updates
+
+Open **Option → Check for Updates**. Press A to install the proposed update or B to cancel. Keep the system powered on until installation finishes. If a download stops, check again to resume. Press B to leave Options.
+
+**Upgrading from 1.1 or earlier** requires one conversion with the 1.2 converter because the texture format changed. Replace only the `assets` folder and install the new 3DSX or CIA. Keep your saves, settings and replays. Future compatible updates download only the changed files. The `.bin` files and `bunbunmaru.txt` on the release page are for the updater.
+
 ## Controls
 
 | Input | Default action |

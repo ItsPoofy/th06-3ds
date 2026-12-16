@@ -1,0 +1,19 @@
+{
+  "game": "th06",
+  "repository": "ItsPoofy/th06-3ds",
+  "version": "1.2.0",
+  "format": 3,
+  "title": "0x000400000f706000",
+  "assets": [
+    "ui/ui-font.bin",
+    "ui/content-font.bin",
+    "ui/diagnostics-font.bin",
+    "ui/practice-font.bin",
+    "ui/records-atlas.bin",
+    "ui/record-headings.bin",
+    "variants/en/ui/records-atlas.bin",
+    "variants/en/ui/record-headings.bin",
+    "ui/practice-return.bin",
+    "ui/gameplay-status.bin"
+  ]
+}

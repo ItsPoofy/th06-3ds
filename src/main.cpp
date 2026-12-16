@@ -27,7 +27,7 @@ int main(int argc, char *argv[])
 
     i32 renderResult = 0;
 #ifdef __3DS__
-    if (!CtrRuntime::Initialize())
+    if (!CtrRuntime::Initialize(argc > 0 ? argv[0] : nullptr))
         return 1;
 #endif
     //    MSG msg;

@@ -1,3 +1,4 @@
+#include <bunbunmaru.hpp>
 #include "platform/3ds/menu/MenuSlots.hpp"
 #include "platform/3ds/menu/MenuAnimation.hpp"
 #include "platform/3ds/menu/MenuInput.hpp"
@@ -671,12 +672,10 @@ void DrawPanelInternal(const PanelSnapshot &view, C3D_RenderTarget *bottom)
         for (int i = 0; i < rowCount; i++)
             Label(panel, rows[i].label, 24 + rows[i].slideX, 14 + i * 26 + rows[i].slideY, rows[i].selected,
                   rows[i].disabled, false, rows[i].opacity);
-        const auto *version = Find(panel, "3DS Version 1.1");
         unsigned opacity = 0;
         for (int i = 0; i < rowCount; i++)
             opacity = std::max(opacity, rows[i].opacity);
-        if (version)
-            Label(panel, version->text, 315 - version->w, 216, false, false, false, opacity);
+        Bunbunmaru::DrawVersion(0, opacity);
     }
     else
     {
@@ -691,7 +690,10 @@ void DrawPanelInternal(const PanelSnapshot &view, C3D_RenderTarget *bottom)
         {
             const auto &r = rows[i];
             const float y = y0 + i * spacing + r.slideY;
-            Label(panel, r.label, 22 + r.slideX, y, r.selected, r.disabled, false, r.opacity);
+            if (categories && i == rowCount - 1)
+                Bunbunmaru::DrawLabel(22 + r.slideX, y, r.selected, r.opacity);
+            else
+                Label(panel, r.label, 22 + r.slideX, y, r.selected, r.disabled, false, r.opacity);
             if (!r.value.empty())
             {
                 const auto *value = Find(panel, r.value);
@@ -745,6 +747,7 @@ void CtrPresentation::DrawMenu(C3D_RenderTarget *bottom)
         return;
     }
     DrawPanelInternal(saved, bottom);
+    Bunbunmaru::Draw();
 }
 
 bool CtrPresentation::IsSelection(const MainMenu &menu)
