@@ -40,6 +40,12 @@ constexpr int WidenedTextCanvasWidth = 512;
 
 #ifdef __3DS__
 using TouhouCtr::RoundPixel;
+// Pixel snapping for the layer being drawn.
+static CtrSpriteTransform::PixelGrid DrawGrid()
+{
+    const auto *renderer = static_cast<CtrRenderer *>(g_GfxBackend);
+    return {renderer->SceneScale(), renderer->ScenePixel()};
+}
 #else
 static float RoundPixel(float value)
 {
@@ -1216,17 +1222,38 @@ const AsciiManagerPopup *AnmManager::DrawScoreRun(AnmVm &vm, const AsciiManagerP
     }
 
     const float z = vm.pos.z;
+    const auto grid = DrawGrid();
     for (auto *popup = first; popup != stop; ++popup)
     {
         unsigned count = popup->characterCount;
         float position = popup->position.x - count * 4;
-        const float y = -RoundPixel(popup->position.y);
+        float top, bottom;
+        if (grid.Unit())
+        {
+            const float y = -RoundPixel(popup->position.y);
+            top = y + 4;
+            bottom = y - 4;
+        }
+        else
+        {
+            grid.Span(popup->position.y - 4, 8, top, bottom);
+            top = -top;
+            bottom = -bottom;
+        }
         const u32 color = CtrGraphics::SpriteColor(popup->color);
         while (count)
         {
             const auto &glyph = sprites[popup->digits[--count]];
-            const float x = RoundPixel(position);
-            CtrGraphics::WriteRectangle(quad, x - 4, x + 4, y + 4, y - 4, z, glyph.uvStart, glyph.uvEnd, color);
+            float left, right;
+            if (grid.Unit())
+            {
+                const float x = RoundPixel(position);
+                left = x - 4;
+                right = x + 4;
+            }
+            else
+                grid.Span(position - 4, 8, left, right);
+            CtrGraphics::WriteRectangle(quad, left, right, top, bottom, z, glyph.uvStart, glyph.uvEnd, color);
             quad += 4;
             position += 8.0f;
         }
@@ -1283,7 +1310,19 @@ ZunResult AnmManager::DrawNoRotation(const AnmVm *vm)
     // A quad centered inside the viewport with nonnegative edges needs neither the
     // signed rounding path nor four separate edge rejection tests.
     const auto &bounds = g_Supervisor.viewport;
-    if (!vm->flags.anchor && vm->pos.x >= std::abs(halfWidth) && vm->pos.y >= std::abs(halfHeight) &&
+    const auto grid = DrawGrid();
+    if (!grid.Unit())
+    {
+        const bool left = vm->flags.anchor & AnmVmAnchor_Left;
+        const bool top = vm->flags.anchor & AnmVmAnchor_Top;
+        grid.Span(left ? vm->pos.x : vm->pos.x - halfWidth, halfWidth * 2, x0, x1);
+        grid.Span(top ? vm->pos.y : vm->pos.y - halfHeight, halfHeight * 2, y0, y1);
+        if ((x0 < bounds.x && x1 < bounds.x) || (y0 < bounds.y && y1 < bounds.y) ||
+            (x0 > bounds.x + bounds.width && x1 > bounds.x + bounds.width) ||
+            (y0 > bounds.y + bounds.height && y1 > bounds.y + bounds.height))
+            return ZUN_SUCCESS;
+    }
+    else if (!vm->flags.anchor && vm->pos.x >= std::abs(halfWidth) && vm->pos.y >= std::abs(halfHeight) &&
         vm->pos.x <= bounds.x + bounds.width && vm->pos.y <= bounds.y + bounds.height &&
         vm->pos.x >= bounds.x && vm->pos.y >= bounds.y)
     {
@@ -1347,6 +1386,7 @@ void AnmManager::DrawRepeatedSprite(const AnmVm *vm, const ZunVec3 *positions, u
     const float halfHeight = vm->sprite->heightPx * vm->scaleY * 0.5f;
     const u32 color = CtrGraphics::SpriteColor(vm->color);
     auto *quad = ReserveSpriteQuads(count);
+    const auto grid = DrawGrid();
     for (unsigned i = 0; i < count; ++i)
     {
         // Keep the visible prefix if the arena fills during this run.
@@ -1355,7 +1395,12 @@ void AnmManager::DrawRepeatedSprite(const AnmVm *vm, const ZunVec3 *positions, u
             break;
         const auto &pos = positions[i];
         float left, right, top, bottom;
-        if (pos.x >= std::abs(halfWidth) && pos.y >= std::abs(halfHeight))
+        if (!grid.Unit())
+        {
+            grid.Span(pos.x - halfWidth, halfWidth * 2, left, right);
+            grid.Span(pos.y - halfHeight, halfHeight * 2, top, bottom);
+        }
+        else if (pos.x >= std::abs(halfWidth) && pos.y >= std::abs(halfHeight))
         {
             CtrSpriteTransform::RoundPositiveEdges(pos, halfWidth, halfHeight, left, right, top, bottom);
         }
@@ -1376,6 +1421,7 @@ void AnmManager::DrawRotatedRun(const RotatedBullet *bullets, unsigned count)
     PrepareOrthographic(bullets->vm);
     auto *vertices = ReserveSpriteQuads(count);
     const u32 color = CtrGraphics::SpriteColor(dirtytTextureFactor);
+    const auto grid = DrawGrid();
     for (unsigned i = 0; i < count; ++i)
     {
         const auto *vm = bullets[i].vm;
@@ -1390,7 +1436,7 @@ void AnmManager::DrawRotatedRun(const RotatedBullet *bullets, unsigned count)
             continue;
         auto &shape = *bullets[i].shape;
         shape.Update(vm->rotation.z, vm->sprite->widthPx * vm->scaleX, vm->sprite->heightPx * vm->scaleY);
-        const ZunVec2 center(RoundPixel(vm->pos.x), RoundPixel(vm->pos.y));
+        const ZunVec2 center(grid.Point(vm->pos.x), grid.Point(vm->pos.y));
         for (unsigned corner = 0; corner < 4; ++corner)
         {
             const auto point = shape.corners[corner] + center;
@@ -1410,7 +1456,8 @@ void AnmManager::DrawRotatedBullet(const AnmVm *vm, CtrSpriteTransform::BulletSh
         return;
 
     shape.Update(vm->rotation.z, vm->sprite->widthPx * vm->scaleX, vm->sprite->heightPx * vm->scaleY);
-    const ZunVec2 center(RoundPixel(vm->pos.x), RoundPixel(vm->pos.y));
+    const auto grid = DrawGrid();
+    const ZunVec2 center(grid.Point(vm->pos.x), grid.Point(vm->pos.y));
     const auto a = shape.corners[0] + center;
     const auto b = shape.corners[1] + center;
     const auto c = shape.corners[2] + center;
@@ -1468,8 +1515,14 @@ ZunResult AnmManager::Draw(const AnmVm *vm)
 #else
     fsincos_wrapper(&zSine, &zCosine, z);
 #endif
+#ifdef __3DS__
+    const auto grid = DrawGrid();
+    xOffset = grid.Point(vm->pos.x);
+    yOffset = grid.Point(vm->pos.y);
+#else
     xOffset = RoundPixel(vm->pos.x);
     yOffset = RoundPixel(vm->pos.y);
+#endif
     spriteXCenter = RoundPixel((vm->sprite->widthPx * vm->scaleX) / 2.0f);
     spriteYCenter = RoundPixel((vm->sprite->heightPx * vm->scaleY) / 2.0f);
     this->TranslateRotation(&g_PrimitivesToDrawVertexBuf[0], -spriteXCenter - 0.5f, -spriteYCenter - 0.5f, zSine,
@@ -1792,8 +1845,14 @@ ZunResult AnmManager::Draw2(const AnmVm *vm)
 
     worldTransformMatrix = vm->matrix;
     // Integer quad edges align texel centers with the renderer's half-integer pixel centers.
+#ifdef __3DS__
+    const auto grid = DrawGrid();
+    worldTransformMatrix.m[3][0] = grid.Point(vm->pos.x);
+    worldTransformMatrix.m[3][1] = -grid.Point(vm->pos.y);
+#else
     worldTransformMatrix.m[3][0] = RoundPixel(vm->pos.x);
     worldTransformMatrix.m[3][1] = -RoundPixel(vm->pos.y);
+#endif
     if ((vm->flags.anchor & AnmVmAnchor_Left) != 0)
     {
         worldTransformMatrix.m[3][0] += (vm->sprite->widthPx * vm->scaleX) / 2.0f;

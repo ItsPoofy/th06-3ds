@@ -16,6 +16,7 @@ constexpr float Pi = 3.1415927f;
 constexpr float RingVelocity[] = {-0.0423598811f, 0.0323598795f};
 float frames = 0;
 float opacity = 0;
+float veil = 1;
 bool Available()
 {
     return CtrSettings::Enabled(CtrSettings::Toggle::Hitbox) && (!g_Gui.impl || !g_Gui.impl->finishedStage) &&
@@ -26,6 +27,7 @@ void CtrFocusEffect::BeginStage()
 {
     opacity = 0;
     frames = 0;
+    veil = 1;
     if (!ring.ready)
         ring.Load(TH06_ASSET_ROOT "ui/focus-th20.bin");
     if (!dot.ready)
@@ -47,15 +49,21 @@ void CtrFocusEffect::Update()
     else
         frames = 0;
 }
+void CtrFocusEffect::Veil(unsigned color)
+{
+    veil *= (255 - (color >> 24)) / 255.f;
+}
 void CtrFocusEffect::Draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 {
-    if (!ring.ready || !Available() || opacity <= 0)
+    const float shown = veil;
+    veil = 1;
+    if (!ring.ready || !Available() || opacity <= 0 || shown <= 0)
         return;
     const float fieldScale = CtrLayout::Scale();
     const float x = g_Player.positionCenter.x * fieldScale,
                 y = g_Player.positionCenter.y * fieldScale + CtrLayout::Offset();
     const float angles[] = {std::fmod(frames * RingVelocity[0], 2 * Pi), std::fmod(frames * RingVelocity[1], 2 * Pi)};
-    const auto color = C2D_Color32(255, 255, 255, unsigned(255 * opacity * opacity * (3 - 2 * opacity)));
+    const auto color = C2D_Color32(255, 255, 255, unsigned(255 * shown * opacity * opacity * (3 - 2 * opacity)));
     auto draw = [&](C3D_RenderTarget *target, bool upper) {
         const float fieldTop = CtrLayout::Offset() - (upper ? 0 : 240);
         const float clipTop = std::max(0.f, fieldTop);

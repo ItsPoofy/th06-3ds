@@ -222,6 +222,7 @@ void CtrRenderer::BeginFrame()
     sceneComplete = false;
     drawingGameplayUi = false;
     gameplayUiCleared = false;
+    RefreshSceneScale();
     menuLayer.Reset();
     vertexCursor = 0;
     queuedCommands = 0;
@@ -271,11 +272,12 @@ void CtrRenderer::GetViewport(u32 *v)
     for (int i = 0; i < 4; i++)
         v[i] = viewport[i] * (drawingMenuLayer ? 2 : 1);
 }
-float CtrRenderer::SceneScale() const
+void CtrRenderer::RefreshSceneScale()
 {
-    return gameplayLayout && !drawingMenuLayer && !drawingGameplayUi && CtrLayout::NativeWorld()
-               ? CtrLayout::WorldScale()
-               : 1.f;
+    sceneScale = gameplayLayout && !drawingMenuLayer && !drawingGameplayUi && CtrLayout::NativeWorld()
+                     ? CtrLayout::WorldScale()
+                     : 1.f;
+    scenePixel = 1 / sceneScale;
 }
 void CtrRenderer::DrawClearRectangle(int x, int y, int width, int height, u32 color)
 {
@@ -306,6 +308,7 @@ void CtrRenderer::BeginGameplayUi()
     if (!gameplayUiCleared)
         DrawClearRectangle(CtrSceneResolution::UiLeft, 0, 640, 512, 0);
     drawingGameplayUi = true;
+    RefreshSceneScale();
     ApplyState();
 }
 void CtrRenderer::SetViewport(i32 x, i32 y, i32 w, i32 h)
@@ -705,7 +708,6 @@ void CtrRenderer::DrawVertices(PrimitiveType type, i32 first, i32 count, bool qu
         error = true;
         return;
     }
-    const float sceneScale = SceneScale();
     const bool viewportChanged = viewportDirty || appliedSceneScale != sceneScale;
     if (viewportChanged)
     {
@@ -848,6 +850,7 @@ void CtrRenderer::BeginMenuLayer(bool clear)
     std::copy(viewport, viewport + 4, savedViewport);
     menuLayer.Begin(clear);
     drawingMenuLayer = true;
+    RefreshSceneScale();
     SetViewport(0, 0, 640, 480);
     ApplyState();
 }
@@ -856,6 +859,7 @@ void CtrRenderer::EndMenuLayer()
     if (!frameOpen)
         return;
     drawingMenuLayer = false;
+    RefreshSceneScale();
     SetViewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
     C3D_FrameDrawOn(sceneTarget);
     ApplyState();

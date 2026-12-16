@@ -7,6 +7,7 @@
 #ifdef __3DS__
 #include "platform/3ds/rendering/CtrRenderer.hpp"
 #include "platform/3ds/menu/Presentation.hpp"
+#include "platform/3ds/gameplay/FocusEffect.hpp"
 #endif
 
 #include <SDL2/SDL_video.h>
@@ -219,6 +220,9 @@ ChainCallbackResult ScreenEffect::DrawFadeOut(ScreenEffect *effect)
     fadeRect.top = 16.0f;
     fadeRect.right = 416.0f;
     fadeRect.bottom = 464.0f;
+#ifdef __3DS__
+    CtrFocusEffect::Veil(effect->fadeAlpha << 24);
+#endif
     ScreenEffect::DrawSquare(&fadeRect, (effect->fadeAlpha << 24) | effect->genericParam);
     return CHAIN_CALLBACK_RESULT_CONTINUE;
 }

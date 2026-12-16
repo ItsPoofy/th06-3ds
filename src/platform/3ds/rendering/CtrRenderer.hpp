@@ -16,6 +16,10 @@
 class CtrRenderer final : public GfxInterface
 {
   public:
+    // Framebuffer pixels per game pixel for the layer being drawn.
+    float SceneScale() const { return sceneScale; }
+    // Game pixels per framebuffer pixel: 1 / SceneScale().
+    float ScenePixel() const { return scenePixel; }
     static GfxInterface *Init();
     ~CtrRenderer() override;
     void SetFogRange(f32 n, f32 f) override
@@ -104,7 +108,11 @@ class CtrRenderer final : public GfxInterface
     GfxTextureHandle LoadPreparedTexture(const char *path, u32 &width, u32 &height);
     void UpdateTextRows(i32 y, i32 width, i32 height, const u8 *rgba);
     C3D_Tex *TextureImage(GfxTextureHandle handle);
-    void SetGameplayLayout(bool playing) { gameplayLayout = playing; }
+    void SetGameplayLayout(bool playing)
+    {
+        gameplayLayout = playing;
+        RefreshSceneScale();
+    }
     void BeginGameplayUi();
     void CompleteScene() { sceneComplete = true; }
     void InvalidateScene() { sceneComplete = false; }
@@ -175,7 +183,8 @@ class CtrRenderer final : public GfxInterface
     bool drawingGameplayUi = false;
     bool gameplayUiCleared = false;
     TouhouCtr::Axis rasterX{}, rasterY{};
-    float SceneScale() const;
+    float sceneScale = 1, scenePixel = 1;
+    void RefreshSceneScale();
     std::vector<std::unique_ptr<Texture>> textures{1};
     std::vector<std::unique_ptr<Texture>> retired;
     Texture *bound = nullptr;

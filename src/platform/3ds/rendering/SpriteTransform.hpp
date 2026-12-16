@@ -7,6 +7,7 @@ namespace CtrSpriteTransform
 {
 using TouhouCtr::RotationFor;
 using TouhouCtr::RoundPixel;
+using PixelGrid = TouhouCtr::PixelGrid<RoundPixel>;
 
 // Only for viewport-sized positions whose four edges are nonnegative.
 inline void RoundPositiveEdges(const ZunVec3 &pos, float halfWidth, float halfHeight, float &left, float &right,
