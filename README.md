@@ -22,6 +22,7 @@ See [new features and settings](docs/features.md).
 <p align="center">
   <img src="docs/screenshots/main-menu.png" width="260" alt="English main menu" />
   <img src="docs/screenshots/stage-1.png" width="260" alt="Stage 1 gameplay on Normal difficulty" />
+  <img src="docs/screenshots/original-8x.png" width="260" alt="Stage 1 in Original mode with the EoSD Retexture Pack" />
 </p>
 
 <p align="center">
@@ -30,7 +31,7 @@ See [new features and settings](docs/features.md).
   <img src="docs/screenshots/scores.png" width="260" alt="Score records and selection menu" />
 </p>
 
-Screenshots taken in Azahar.
+Screenshots taken in Azahar. The Original mode screenshot uses 8× internal resolution.
 
 ## Requirements
 
