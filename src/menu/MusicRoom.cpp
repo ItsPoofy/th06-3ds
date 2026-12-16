@@ -272,7 +272,7 @@ ChainCallbackResult MusicRoom::OnDraw(MusicRoom *musicRoom)
 
 #ifdef __3DS__
     const float opening = CtrMenuTiming::Progress(musicRoom->fadeFrame);
-    const float closing = musicRoom->leaveFrame > 0 ? 1 - CtrMenuTiming::Progress(musicRoom->leaveFrame) : 1;
+    const float closing = musicRoom->leaveFrame > 0 ? CtrMenuTiming::ReturnOpacity(musicRoom->leaveFrame) : 1;
     CtrPresentation::SetContentOpacity(std::min(opening, closing));
     const i32 lastRow = std::min(musicRoom->numDescriptors, musicRoom->listingOffset + VisibleRows) - 1;
     CtrPresentation::ShowListBox(ListBoxLeft, ListTop - ListBoxMargin, ListBoxRight,

@@ -10,6 +10,7 @@
 #ifdef __3DS__
 #include "platform/3ds/system/GameLoop.hpp"
 #include "platform/3ds/menu/OptionsMenu.hpp"
+#include "platform/3ds/menu/Presentation.hpp"
 #include "platform/3ds/menu/PracticeMenu.hpp"
 #include "platform/3ds/system/Runtime.hpp"
 #include "platform/3ds/menu/SelectionFlow.hpp"
@@ -396,6 +397,13 @@ ZunResult MainMenu::DrawStartMenu(void)
                 break;
 #endif
             }
+#ifdef __3DS__
+            if (gameState == STATE_DIFFICULTY_LOAD)
+            {
+                CtrPresentation::PrepareReturn("data/title/select00.jpg");
+                framesActive = 0;
+            }
+#endif
         }
 #ifndef __3DS__
         if (WAS_PRESSED(TH_BUTTON_Q))

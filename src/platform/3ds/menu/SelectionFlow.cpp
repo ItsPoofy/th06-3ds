@@ -105,7 +105,7 @@ bool CtrSelectionFlow::ReturningToTitle()
 }
 float CtrSelectionFlow::TitleReturnOpacity()
 {
-    return titleReturnFrame ? 1 - CtrMenuTiming::Progress(titleReturnFrame) : 1;
+    return titleReturnFrame ? CtrMenuTiming::ReturnOpacity(titleReturnFrame) : 1;
 }
 
 bool CtrSelectionFlow::TakeStartRequest()

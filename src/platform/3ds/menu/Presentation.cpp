@@ -498,9 +498,12 @@ void CtrPresentation::CaptureMenu(const MainMenu &menu)
     {
         panel = Panel::Loading;
         captureMain();
-        const float opacity = 1 - CtrMenuTiming::Progress(animationFrame);
-        for (auto &row : rows)
-            row.opacity = unsigned(row.opacity * opacity);
+        const float opacity = CtrMenuTiming::ReturnOpacity(animationFrame);
+        if (menu.gameState == STATE_DIFFICULTY_LOAD && returnArtwork.ready)
+            SetContentOpacity(opacity);
+        else
+            for (auto &row : rows)
+                row.opacity = unsigned(row.opacity * opacity);
     }
     else if (IsSelection(menu))
     {
@@ -867,7 +870,10 @@ void CtrPresentation::DrawContentFade(C3D_RenderTarget *top, C3D_RenderTarget *b
         C2D_SceneBegin(top);
         returnArtwork.DrawArtwork(cover);
         C2D_SceneBegin(bottom);
-        mainBottom.Draw(0, 0, cover);
+        if (returnName == "select00")
+            CtrMenuBackdrop::Draw(cover);
+        else
+            mainBottom.Draw(0, 0, cover);
         return;
     }
     const bool crossfading = backgroundMix < 1 && previousArtwork.ready;

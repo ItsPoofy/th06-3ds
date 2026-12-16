@@ -305,7 +305,7 @@ void Advance()
 {
     float fade = CtrMenuTiming::Progress(entryFrame);
     if (!shown.saving && shown.state == STATE_REPLAY_UNLOAD)
-        fade *= 1 - CtrMenuTiming::Progress(shown.frame);
+        fade *= CtrMenuTiming::ReturnOpacity(shown.frame);
     opacity = shown.saving ? fade : 1;
     if (!shown.saving)
         CtrPresentation::SetContentOpacity(fade);

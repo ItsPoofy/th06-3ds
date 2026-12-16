@@ -13,6 +13,10 @@ inline float Progress(int frame)
     const float t = std::clamp(float(frame) / Frames, 0.f, 1.f);
     return t * t * (3 - 2 * t);
 }
+inline float ReturnOpacity(int frame)
+{
+    return 1 - Progress(frame);
+}
 // Run the original ANM instructions at their own cadence, distributing native
 // ticks evenly across the shared duration. Short character spins stay quick.
 struct Clock

@@ -62,7 +62,7 @@ f32 ContentOpacity(const ResultScreen *resultScreen)
     f32 opacity = CtrMenuTiming::Progress(enterFrame);
     if (resultScreen->resultScreenState == RESULT_SCREEN_STATE_EXITING)
     {
-        opacity = std::min(opacity, 1 - CtrMenuTiming::Progress(resultScreen->frameTimer));
+        opacity = std::min(opacity, CtrMenuTiming::ReturnOpacity(resultScreen->frameTimer));
     }
     return opacity;
 }
