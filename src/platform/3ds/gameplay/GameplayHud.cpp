@@ -122,16 +122,12 @@ void Indicators(C3D_RenderTarget *bottom)
     CtrSelectionArt::DrawStatus(name, 7, y);
     CtrSelectionArt::DrawStage(g_GameManager.currentStage, d, 100, y);
 }
-void Fps(float right, float y)
-{
-    if (CtrSettings::Enabled(CtrSettings::Toggle::Fps))
-        CtrSelectionArt::DrawStatusText(fpsText, 10, right, y, true);
-}
 }
 void CtrHud::DrawMenuFps(C3D_RenderTarget *top)
 {
     C2D_SceneBegin(top);
-    Fps(396, 226);
+    if (CtrSettings::Enabled(CtrSettings::Toggle::Fps))
+        CtrSelectionArt::DrawStatusText(fpsText, 10, 396, 226, true);
 }
 void CtrHud::SetFps(const char *text)
 {
@@ -147,13 +143,16 @@ void CtrHud::Shutdown()
 }
 void CtrHud::Draw(C3D_Tex &scene, C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 {
-    if (CtrLayout::Original())
+    if (CtrSettings::Enabled(CtrSettings::Toggle::Fps))
     {
-        // The PC sidebar is part of the OG top screen.
-        C2D_SceneBegin(bottom);
-        Fps(316, 226);
-        return;
+        const bool split = CtrLayout::Split();
+        const float right = CtrLayout::Left(!split) + 384.f * CtrLayout::Scale();
+        const float edge = CtrLayout::Offset() + 448.f * CtrLayout::Scale() - (split ? 240.f : 0.f);
+        C2D_SceneBegin(split ? bottom : top);
+        CtrSelectionArt::DrawStatusText(fpsText, 10, std::round(right) - 4, std::round(edge) - 14, true);
     }
+    if (CtrLayout::Original())
+        return;
     const bool showRank = CtrSettings::Enabled(CtrSettings::Toggle::Rank);
     if (CtrLayout::Single())
     {
@@ -177,7 +176,6 @@ void CtrHud::Draw(C3D_Tex &scene, C3D_RenderTarget *top, C3D_RenderTarget *botto
         Stat("hud-points", g_GameManager.pointItemsCollectedInStage, 8, 176);
         if (showRank)
             Stat("hud-rank", g_GameManager.rank, 174, 176);
-        Fps(316, 226);
         return;
     }
     if (CtrDisplay::GetAlignment() == CtrDisplay::Alignment::Middle)
@@ -185,7 +183,6 @@ void CtrHud::Draw(C3D_Tex &scene, C3D_RenderTarget *top, C3D_RenderTarget *botto
         C2D_SceneBegin(top);
         Row(54, 48, 8, 12);
         Row(78, 218, 8, 12);
-        Fps(396, 32);
         C2D_SceneBegin(bottom);
         Row(118, 10, 188);
         Row(142, 10, 204);
@@ -210,7 +207,6 @@ void CtrHud::Draw(C3D_Tex &scene, C3D_RenderTarget *top, C3D_RenderTarget *botto
         Row(222, right, base + 72);
         if (showRank)
             CompactRank(right, atTop ? 232 : 98);
-        Fps(atTop ? 316.f : 396.f, atTop ? 226.f : 96.f);
     }
     Indicators(bottom);
 }
