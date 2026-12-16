@@ -40,36 +40,38 @@ struct BulletTypeSprites
 
 struct Bullet
 {
-    struct
-    {
-        AnmVm spriteBullet;
-        AnmVm effect;
-        AnmVm cancel;
-        ZunVec3 grazeSize;
-        u8 bulletHeight;
-        i8 drawGroup;
-    } sprites;
+    // Per-tick state precedes the sprites so that an update or draw pass
+    // reads it from the same few cache lines as the active VM's hot fields.
     ZunVec3 pos;
     ZunVec3 velocity;
-    ZunVec3 ex4Acceleration;
     f32 speed;
-    f32 ex5Float0;
-    f32 dirChangeSpeed;
     f32 angle;
-    f32 ex5Float1;
-    f32 dirChangeRotation;
     ZunTimer timer;
-    i32 ex5Int0;
-    i32 dirChangeInterval;
-    i32 dirChangeNumTimes;
-    i32 dirChangeMaxTimes;
     u16 exFlags;
-    i16 spriteOffset;
-    u16 unk_5bc;
     u16 state;
     u16 unk_5c0;
     u8 unk_5c2;
     u8 isGrazed;
+    struct
+    {
+        ZunVec3 grazeSize;
+        u8 bulletHeight;
+        i8 drawGroup;
+        AnmVm spriteBullet;
+        AnmVm effect;
+        AnmVm cancel;
+    } sprites;
+    ZunVec3 ex4Acceleration;
+    f32 ex5Float0;
+    f32 dirChangeSpeed;
+    f32 ex5Float1;
+    f32 dirChangeRotation;
+    i32 ex5Int0;
+    i32 dirChangeInterval;
+    i32 dirChangeNumTimes;
+    i32 dirChangeMaxTimes;
+    i16 spriteOffset;
+    u16 unk_5bc;
 
     AnmVm &DrawSprite()
     {

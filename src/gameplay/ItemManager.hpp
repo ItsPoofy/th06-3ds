@@ -21,15 +21,16 @@ enum ItemType // This enum is 1 byte in size on Enemy
 
 struct Item
 {
-    AnmVm sprite;
-    ZunVec3 currentPosition;
-    ZunVec3 startPosition;
-    ZunVec3 targetPosition;
-    ZunTimer timer;
+    // Update and draw passes read these fields first, next to the sprite's hot fields.
     i8 itemType;
     i8 isInUse;
     i8 unk_142;
     i8 state;
+    ZunVec3 currentPosition;
+    ZunVec3 startPosition;
+    ZunTimer timer;
+    AnmVm sprite;
+    ZunVec3 targetPosition;
 };
 
 struct ItemManager

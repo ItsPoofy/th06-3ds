@@ -146,43 +146,42 @@ struct AnmVm
 
     void SetInvisible() { this->flags.isVisible = 0; }
 
-    ZunVec3 rotation{0, 0, 0};
-    ZunVec3 angleVel{0, 0, 0};
-    f32 scaleY{};
-    f32 scaleX{};
-    f32 scaleInterpFinalY{};
-    f32 scaleInterpFinalX{};
-    ZunVec2 uvScrollPos{0, 0};
-    ZunTimer currentTimeInScript{};
-    ZunMatrix matrix{};
+    // Script ticks and sprite draws read these fields for every live VM each
+    // frame. Keeping them in the first 112 bytes cuts cache misses in pool passes.
+    const AnmRawInstr *currentInstruction = nullptr;
+    const AnmLoadedSprite *sprite = nullptr;
+    ZunVec3 pos{0, 0, 0};
     ZunColor color{};
     AnmVmFlags flags{};
-
+    f32 scaleY{};
+    f32 scaleX{};
+    ZunVec3 rotation{0, 0, 0};
+    i16 autoRotate{};
     i16 alphaInterpEndTime{};
     i16 scaleInterpEndTime{};
-    i16 autoRotate{};
     i16 pendingInterrupt{};
     i16 posInterpEndTime{};
-    // Two padding bytes
-    ZunVec3 pos{0, 0, 0};
+    i16 activeSpriteIndex{};
+    ZunTimer currentTimeInScript{};
+    ZunVec3 angleVel{0, 0, 0};
+    f32 scaleInterpFinalY{};
+    f32 scaleInterpFinalX{};
+    ZunColor alphaInterpInitial{};
+    ZunColor alphaInterpFinal{};
+    ZunTimer alphaInterpTime{};
+    ZunVec2 uvScrollPos{0, 0};
+    ZunVec3 posOffset{0, 0, 0};
+    ZunMatrix matrix{};
     f32 scaleInterpInitialY{};
     f32 scaleInterpInitialX{};
     ZunTimer scaleInterpTime{};
-    i16 activeSpriteIndex{};
     i16 baseSpriteIndex{};
     i16 anmFileIndex{};
-    // Two padding bytes
     const AnmRawInstr *beginingOfScript = nullptr;
-    const AnmRawInstr *currentInstruction = nullptr;
-    const AnmLoadedSprite *sprite = nullptr;
-    ZunColor alphaInterpInitial{};
-    ZunColor alphaInterpFinal{};
     ZunVec3 posInterpInitial{0, 0, 0};
     ZunVec3 posInterpFinal{0, 0, 0};
-    ZunVec3 posOffset{0, 0, 0};
     ZunTimer posInterpTime{};
     i32 timeOfLastSpriteSet{};
-    ZunTimer alphaInterpTime{};
     u8 fontWidth{};
     u8 fontHeight{};
 #ifdef __3DS__

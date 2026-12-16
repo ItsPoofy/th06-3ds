@@ -136,9 +136,14 @@ void BulletManager::ReleaseBullet(unsigned index)
     drawOrder.Remove(bullets[index].sprites.drawGroup, index);
 #endif
     occupied[index / 32] &= ~(1u << (index % 32));
-    // Spawn overwrites every sprite it uses. Reset only the simulation state.
-    constexpr auto start = offsetof(Bullet, pos);
-    memset(reinterpret_cast<u8 *>(&bullets[index]) + start, 0, sizeof(Bullet) - start);
+    // Spawn overwrites every sprite it uses. Reset only the simulation state,
+    // which sits on both sides of the sprites.
+    auto *bytes = reinterpret_cast<u8 *>(&bullets[index]);
+    constexpr auto sprites = offsetof(Bullet, sprites);
+    constexpr auto rest = sprites + sizeof(Bullet::sprites);
+    static_assert(offsetof(Bullet, pos) == 0 && offsetof(Bullet, ex4Acceleration) == rest);
+    memset(bytes, 0, sprites);
+    memset(bytes + rest, 0, sizeof(Bullet) - rest);
 }
 
 static void SelectBulletFrame(AnmVm &vm, int offset)
