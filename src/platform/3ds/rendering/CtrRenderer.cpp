@@ -88,30 +88,20 @@ bool CtrRenderer::Start()
     C3D_TexSetFilter(&scene, GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetWrap(&scene, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     sceneTarget = C3D_RenderTargetCreateFromTex(&scene, GPU_TEXFACE_2D, 0, GPU_RB_DEPTH24);
-    shader = DVLB_ParseFile((u32 *)touhou_ctr_sprite_shader, sizeof(touhou_ctr_sprite_shader));
-    if (!shader || !sceneTarget || !top || !bottom)
+    if (!sceneTarget || !top || !bottom)
     {
-        CtrRuntime::Log("Renderer: shader or target failed");
+        CtrRuntime::Log("Renderer: target failed");
         return false;
     }
     CtrRuntime::Log("Renderer: targets ready");
-    shaderProgramInit(&program);
-    shaderProgramSetVsh(&program, &shader->DVLE[0]);
-    clipUniform = shaderInstanceGetUniformLocation(program.vertexShader, "clipRows");
-    textureUniform = shaderInstanceGetUniformLocation(program.vertexShader, "textureRows");
-    if (clipUniform < 0 || textureUniform < 0)
-        return false;
-    vertices = (Vertex *)linearAlloc(sizeof(Vertex) * MaxVertices);
-    if (!vertices)
+    if (!pipeline.Initialize(touhou_ctr_sprite_shader, sizeof(touhou_ctr_sprite_shader), MaxVertices))
     {
-        CtrRuntime::Log("Renderer: vertex allocation failed");
+        CtrRuntime::Log("Renderer: sprite pipeline failed");
         return false;
     }
-    if (!quadBatch.Initialize(vertices))
-    {
-        CtrRuntime::Log("Renderer: quad indices failed");
-        return false;
-    }
+    vertices = pipeline.Arena();
+    clipUniform = pipeline.ClipLocation();
+    textureUniform = pipeline.TextureLocation();
     if (!menuLayer.Initialize())
     {
         CtrRuntime::Log("Renderer: menu layer failed");
@@ -153,7 +143,7 @@ void CtrRenderer::OnLifecycle(APT_HookType type, void *context)
     else if (type == APTHOOK_ONRESTORE)
     {
         renderer.suspended = false;
-        renderer.state.Invalidate();
+        renderer.pipeline.state.Invalidate();
         renderer.viewportDirty = true;
         // Begin the next frame after all SDK restore hooks have completed.
     }
@@ -189,14 +179,8 @@ CtrRenderer::~CtrRenderer()
     CtrPresentation::Shutdown();
     CtrTexture::CollectRetired();
     menuLayer.Shutdown();
-    quadBatch.Shutdown();
-    if (vertices)
-        linearFree(vertices);
-    if (shader)
-    {
-        shaderProgramFree(&program);
-        DVLB_Free(shader);
-    }
+    pipeline.Shutdown();
+    vertices = nullptr;
     if (sceneTarget)
         C3D_RenderTargetDelete(sceneTarget);
     if (scene.data)
@@ -235,23 +219,13 @@ void CtrRenderer::BeginFrame()
 void CtrRenderer::ApplyState()
 {
     // citro2d, target changes and resumed frames invalidate all cached bindings.
-    state.Invalidate();
+    pipeline.Bind();
     viewportDirty = true;
-    C3D_BindProgram(&program);
     clipMatrixDirty = textureMatrixDirty = true;
-    C3D_AttrInfo *a = C3D_GetAttrInfo();
-    AttrInfo_Init(a);
-    AttrInfo_AddLoader(a, 0, GPU_FLOAT, 3);
-    AttrInfo_AddLoader(a, 1, GPU_FLOAT, 2);
-    AttrInfo_AddLoader(a, 2, GPU_UNSIGNED_BYTE, 4);
-    quadBatch.Invalidate();
-    C3D_CullFace(GPU_CULL_NONE);
     C3D_DepthMap(true, -1, 0);
     C3D_AlphaTest(true, GPU_GEQUAL, 4);
     C3D_FogGasMode(GPU_NO_FOG, GPU_PLAIN_DENSITY, false);
     C3D_TexBind(0, nullptr);
-    for (int i = 0; i < 6; i++)
-        C3D_TexEnvInit(C3D_GetTexEnv(i));
 }
 void CtrRenderer::ToggleVertexAttribute(u8 a, bool on)
 {
@@ -297,7 +271,7 @@ void CtrRenderer::DrawClearRectangle(int x, int y, int width, int height, u32 co
     C3D_TexEnvFunc(environment, C3D_Both, GPU_REPLACE);
     for (int i = 0; i < 4; i++)
         clear[i] = {ZunVec3(i & 1 ? 1.f : -1.f, i & 2 ? 1.f : -1.f, 0), ZunVec2(0, 0), color};
-    quadBatch.Draw(vertexCursor - 4, 1);
+    pipeline.quads.Draw(vertexCursor - 4, 1);
     ApplyState();
 }
 void CtrRenderer::BeginGameplayUi()
@@ -443,7 +417,7 @@ GfxTextureHandle CtrRenderer::LoadPreparedTexture(const char *path, u32 &width, 
 void CtrRenderer::ApplyFog()
 {
     const bool enabled = !(g_Supervisor.cfg.opts & (1 << GCOS_DONT_USE_FOG));
-    state.SetFog(enabled);
+    pipeline.state.SetFog(enabled);
     if (!enabled)
         return;
     if (fogDirty)
@@ -453,7 +427,7 @@ void CtrRenderer::ApplyFog()
             {p.m[2][2], p.m[2][3], p.m[3][2], p.m[3][3], depthNear, depthFar, fogNear, fogFar}));
         fogDirty = false;
     }
-    state.SetFogColor(ABGR(fogColor) & 0xffffff);
+    pipeline.state.SetFogColor(ABGR(fogColor) & 0xffffff);
 }
 bool CtrRenderer::SceneHoldsFill(u32 bits, u32 depth) const
 {
@@ -528,7 +502,7 @@ void CtrRenderer::SetTextureFilter()
     if (bound && bound->ready)
     {
         C3D_TexSetFilter(&bound->gpu, GPU_LINEAR, GPU_LINEAR);
-        state.InvalidateTexture();
+        pipeline.state.InvalidateTexture();
     }
 }
 void CtrRenderer::UploadPixel(Texture &tex, int x, int y, const u8 *p, PixelFormat f, PixelDataType t)
@@ -728,22 +702,9 @@ void CtrRenderer::DrawVertices(PrimitiveType type, i32 first, i32 count, bool qu
             clipMatrix = ComposeTransform(matrices[MATRIX_PROJECTION], modelView);
             clipProductDirty = false;
         }
-        for (int row = 0; row < 4; row++)
-        {
-            float values[4];
-            for (int col = 0; col < 4; col++)
-            {
-                values[col] = row == 2 ? (clipMatrix.m[col][2] - clipMatrix.m[col][3]) * .5f +
-                                             stageDepthBias * clipMatrix.m[col][3]
-                                       : clipMatrix.m[col][row];
-                if (sceneScale != 1.f && row < 2)
-                {
-                    const auto &axis = row ? rasterY : rasterX;
-                    values[col] = values[col] * axis.clipScale + clipMatrix.m[col][3] * axis.clipOffset;
-                }
-            }
-            C3D_FVUnifSet(GPU_VERTEX_SHADER, clipUniform + row, values[0], values[1], values[2], values[3]);
-        }
+        const float bias = stageDepthBias;
+        pipeline.SetClip(clipMatrix.m, rasterX, rasterY, sceneScale != 1.f,
+                         [bias](float z, float w) { return (z - w) * .5f + bias * w; });
         clipMatrixDirty = false;
     }
     if (textureMatrixDirty)
@@ -776,33 +737,33 @@ void CtrRenderer::DrawVertices(PrimitiveType type, i32 first, i32 count, bool qu
     // Keep GL's 0=near, 1=far depth convention after clipping.
     if (viewportChanged)
     {
-        state.SetViewport(rasterX.origin, rasterY.origin, rasterX.extent, rasterY.extent);
-        state.SetScissor(rasterX.origin, rasterY.origin, rasterX.origin + rasterX.extent,
+        pipeline.state.SetViewport(rasterX.origin, rasterY.origin, rasterX.extent, rasterY.extent);
+        pipeline.state.SetScissor(rasterX.origin, rasterY.origin, rasterX.origin + rasterX.extent,
                          rasterY.origin + rasterY.extent);
         appliedSceneScale = sceneScale;
         viewportDirty = false;
     }
-    state.SetDepthMap(depthFar - depthNear, depthFar);
-    state.SetDepthTest(drawingMenuLayer ? false : depthTest, depthFunc == DEPTH_FUNC_ALWAYS ? GPU_ALWAYS : GPU_LEQUAL,
+    pipeline.state.SetDepthMap(depthFar - depthNear, depthFar);
+    pipeline.state.SetDepthTest(drawingMenuLayer ? false : depthTest, depthFunc == DEPTH_FUNC_ALWAYS ? GPU_ALWAYS : GPU_LEQUAL,
                        !drawingMenuLayer && depthMask ? GPU_WRITE_ALL : GPU_WRITE_COLOR);
-    state.SetBlend(GPU_SRC_ALPHA, blend == BLEND_ONE ? GPU_ONE : GPU_ONE_MINUS_SRC_ALPHA, GPU_ONE,
+    pipeline.state.SetBlend(GPU_SRC_ALPHA, blend == BLEND_ONE ? GPU_ONE : GPU_ONE_MINUS_SRC_ALPHA, GPU_ONE,
                    GPU_ONE_MINUS_SRC_ALPHA);
     const bool textured = attributes[0] && bound && bound->ready;
     const GPU_TEVSRC combinerSource = textured ? GPU_TEXTURE0 : GPU_PRIMARY_COLOR;
-    state.SetCombiner({combinerSource, GPU_PRIMARY_COLOR, combinerSource, GPU_PRIMARY_COLOR,
+    pipeline.state.SetCombiner({combinerSource, GPU_PRIMARY_COLOR, combinerSource, GPU_PRIMARY_COLOR,
                        !textured || colorOps[0] == COLOR_OP_REPLACE ? GPU_REPLACE
                        : colorOps[0] == COLOR_OP_ADD                ? GPU_ADD
                                                                     : GPU_MODULATE,
                        !textured || colorOps[1] == COLOR_OP_REPLACE ? GPU_REPLACE : GPU_MODULATE, 0xffffffff});
-    if (state.SetTexture(textured ? &bound->gpu : nullptr))
+    if (pipeline.state.SetTexture(textured ? &bound->gpu : nullptr))
         CtrPerformance::Count(CtrPerformance::Counter::TextureBinds);
     CtrPerformance::Count(CtrPerformance::Counter::DrawCalls);
     CtrPerformance::Count(CtrPerformance::Counter::Vertices, unsigned(count));
     const unsigned firstVertex = direct ? u32(offset / sizeof(Vertex)) : vertexCursor;
     if (quads)
-        quadBatch.Draw(firstVertex, unsigned(count) / 4);
+        pipeline.quads.Draw(firstVertex, unsigned(count) / 4);
     else
-        quadBatch.DrawArrays(type == PRIM_TRIANGLES ? GPU_TRIANGLES : GPU_TRIANGLE_STRIP, firstVertex, count);
+        pipeline.quads.DrawArrays(type == PRIM_TRIANGLES ? GPU_TRIANGLES : GPU_TRIANGLE_STRIP, firstVertex, count);
     if (!drawingMenuLayer)
         sceneFill = {};
     if (!direct)

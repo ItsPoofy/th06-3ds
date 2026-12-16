@@ -3,9 +3,8 @@
 #include "platform/3ds/rendering/MenuLayer.hpp"
 #include "platform/3ds/rendering/SpriteVertex.hpp"
 #include <touhou_ctr/FogTable.hpp>
-#include <touhou_ctr/QuadBatch.hpp>
 #include <touhou_ctr/SceneRaster.hpp>
-#include <touhou_ctr/StateCache.hpp>
+#include <touhou_ctr/SpritePipeline.hpp>
 #include "platform/3ds/rendering/SceneResolution.hpp"
 #include <3ds.h>
 #include <citro3d.h>
@@ -171,11 +170,9 @@ class CtrRenderer final : public GfxInterface
     TouhouCtr::FogTables fogTables;
     bool fogDirty = true;
     C3D_RenderTarget *sceneTarget = nullptr, *top = nullptr, *bottom = nullptr;
-    DVLB_s *shader = nullptr;
-    shaderProgram_s program{};
-    Vertex *vertices = nullptr;
-    TouhouCtr::QuadBatch quadBatch;
     static constexpr u32 MaxVertices = 131072;
+    TouhouCtr::SpritePipeline<Vertex> pipeline;
+    Vertex *vertices = nullptr;
     u32 vertexCursor = 0;
     unsigned queuedCommands = 0;
     bool frameOpen = false, error = false, started = false;
@@ -193,7 +190,6 @@ class CtrRenderer final : public GfxInterface
     ZunMatrix clipMatrix;
     bool modelViewDirty = true;
     bool clipProductDirty = true;
-    TouhouCtr::StateCache state;
     float appliedSceneScale = 1;
     bool clipMatrixDirty = true;
     bool viewportDirty = true;
