@@ -67,7 +67,6 @@ add_executable(th06 ${CORE_SOURCES}
     src/platform/3ds/menu/SelectionReturn.cpp
     src/platform/3ds/gameplay/GameDecorations.cpp
     src/platform/3ds/gameplay/OriginalBars.cpp
-    src/platform/3ds/gameplay/OriginalFrame.cpp
     src/platform/3ds/gameplay/BossCounters.cpp
     src/platform/3ds/gameplay/BossPresentation.cpp
     src/platform/3ds/gameplay/DialogueReveal.cpp

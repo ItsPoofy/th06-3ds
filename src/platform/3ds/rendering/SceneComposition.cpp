@@ -15,7 +15,6 @@
 #include "platform/3ds/menu/MusicControls.hpp"
 #include "platform/3ds/menu/SelectionArt.hpp"
 #include "platform/3ds/gameplay/OriginalBars.hpp"
-#include "platform/3ds/gameplay/OriginalFrame.hpp"
 namespace
 {
 void NativeBlend(bool premultiplied = false)
@@ -33,7 +32,7 @@ void DrawOriginalFrame(C3D_Tex &scene, C3D_RenderTarget *top)
                             (field.bottom + field.height) / 512.f,
                             (field.left + field.width) / 1024.f,
                             field.bottom / 512.f};
-    CtrOriginalFrame::Draw(top);
+    C2D_SceneBegin(top);
     C2D_DrawImageAt({&scene, &world}, CtrLayout::Left(), CtrLayout::Offset(), 0);
     constexpr float uiLeft = CtrSceneResolution::UiLeft;
     Tex3DS_SubTexture ui{640, 480, uiLeft / 1024, 480.f / 512, (uiLeft + 640) / 1024, 0};

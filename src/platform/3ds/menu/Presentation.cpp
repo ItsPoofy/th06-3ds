@@ -33,7 +33,6 @@
 #include "platform/3ds/rendering/NativeImage.hpp"
 #include "platform/3ds/menu/MenuBackdrop.hpp"
 #include "platform/3ds/gameplay/OriginalBars.hpp"
-#include "platform/3ds/gameplay/OriginalFrame.hpp"
 #include "platform/3ds/gameplay/GameplayLayout.hpp"
 #include "platform/3ds/menu/MenuCanvas.hpp"
 #include "../../../../assets/ui-font/ui_labels.hpp"
@@ -255,7 +254,7 @@ bool LoadMaterials()
 bool CtrPresentation::Initialize()
 {
     return EnsureMenuAssets() && CtrSelectionArt::Initialize() && CtrHud::Initialize() && LoadMaterials() &&
-           CtrOriginalFrame::Initialize() && font.Load("ui-font") && contentFont.Load("content-font");
+           font.Load("ui-font") && contentFont.Load("content-font");
 }
 bool CtrPresentation::RefreshMaterial()
 {
@@ -313,7 +312,6 @@ void CtrPresentation::Shutdown()
     for (Texture *texture : {&material, &font, &contentFont})
         texture->Clear();
     CtrOriginalBars::Shutdown();
-    CtrOriginalFrame::Shutdown();
 }
 void CtrPresentation::BeginScene()
 {

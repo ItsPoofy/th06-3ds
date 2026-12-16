@@ -9,7 +9,6 @@
 #include "platform/3ds/gameplay/DialogueReveal.hpp"
 #include "platform/3ds/system/LatchedInput.hpp"
 #include "platform/3ds/gameplay/GameplayLayout.hpp"
-#include "platform/3ds/gameplay/OriginalFrame.hpp"
 #include "platform/3ds/gameplay/GameplayLogo.hpp"
 #include "platform/3ds/gameplay/BossHealthBar.hpp"
 #include "platform/3ds/gameplay/BossSpellHud.hpp"
@@ -465,9 +464,6 @@ ZunResult Gui::ActualAddedCallback()
         {
             return ZUN_ERROR;
         }
-#ifdef __3DS__
-        CtrOriginalFrame::Invalidate();
-#endif
         if (g_AnmManager->LoadAnm(ANM_FILE_LOADING, "data/loading.anm", ANM_OFFSET_LOADING) != ZUN_SUCCESS)
         {
             return ZUN_ERROR;
@@ -1525,39 +1521,30 @@ void Gui::DrawGameScene()
         if (((g_Supervisor.cfg.opts >> GCOS_DISPLAY_MINIMUM_GRAPHICS) & 1) == 0 &&
             (vm->currentInstruction != NULL || g_Supervisor.unk198 != 0 || g_Supervisor.RedrawWholeFrame()))
         {
-#ifdef __3DS__
-            // OG mode draws this static border from a cached texture behind the UI layer.
-            if (!PortPresentation())
-                CtrOriginalFrame::Capture(this->impl->vms[6].sprite, this->impl->vms[7].sprite,
-                                          this->impl->vms[8].sprite);
-            else
-#endif
+            for (yPos = 0.0f; yPos < 464.0f; yPos += 32.0f)
+            {
+                vm->pos = ZunVec3(0.0f, yPos, 0.49f);
+                g_AnmManager->DrawNoRotation(vm);
+            }
+            for (xPos = 416.0f; xPos < 624.0f; xPos += 32.0f)
             {
                 for (yPos = 0.0f; yPos < 464.0f; yPos += 32.0f)
                 {
-                    vm->pos = ZunVec3(0.0f, yPos, 0.49f);
+                    vm->pos = ZunVec3(xPos, yPos, 0.49f);
                     g_AnmManager->DrawNoRotation(vm);
                 }
-                for (xPos = 416.0f; xPos < 624.0f; xPos += 32.0f)
-                {
-                    for (yPos = 0.0f; yPos < 464.0f; yPos += 32.0f)
-                    {
-                        vm->pos = ZunVec3(xPos, yPos, 0.49f);
-                        g_AnmManager->DrawNoRotation(vm);
-                    }
-                }
-                vm = &this->impl->vms[7];
-                for (xPos = 32.0f; xPos < 416.0f; xPos += 32.0f)
-                {
-                    vm->pos = ZunVec3(xPos, 0.0f, 0.49f);
-                    g_AnmManager->DrawNoRotation(vm);
-                }
-                vm = &this->impl->vms[8];
-                for (xPos = 32.0f; xPos < 416.0f; xPos += 32.0f)
-                {
-                    vm->pos = ZunVec3(xPos, 464.0f, 0.49f);
-                    g_AnmManager->DrawNoRotation(vm);
-                }
+            }
+            vm = &this->impl->vms[7];
+            for (xPos = 32.0f; xPos < 416.0f; xPos += 32.0f)
+            {
+                vm->pos = ZunVec3(xPos, 0.0f, 0.49f);
+                g_AnmManager->DrawNoRotation(vm);
+            }
+            vm = &this->impl->vms[8];
+            for (xPos = 32.0f; xPos < 416.0f; xPos += 32.0f)
+            {
+                vm->pos = ZunVec3(xPos, 464.0f, 0.49f);
+                g_AnmManager->DrawNoRotation(vm);
             }
             g_AnmManager->Draw(&this->impl->vms[5]);
             g_AnmManager->Draw(&this->impl->vms[0]);

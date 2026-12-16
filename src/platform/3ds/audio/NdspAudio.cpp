@@ -110,6 +110,8 @@ std::string Path(const char *input, const char *ext)
 void Mix(int channel, float left, float right)
 {
     float mix[12]{};
+    if (channel == 0)
+        CtrSfx::SetMusicGain(left);
     mix[0] = left;
     mix[1] = right;
     ndspChnSetMix(channel, mix);
@@ -121,6 +123,7 @@ void ClearChannelsLocked()
         ndspChnSetPaused(c, true);
         ndspChnWaveBufClear(c);
     }
+    CtrSfx::SetMusicGain(0);
     audio.clearedAt = ndspGetFrameCount();
 }
 void StopLocked()
@@ -247,6 +250,8 @@ bool CtrAudio::Initialize()
         return false;
     }
     ndspSetOutputMode(NDSP_OUTPUT_STEREO);
+    // The default cubic curve also changes loud solo music.
+    ndspSetClippingMode(NDSP_CLIP_NORMAL);
     for (auto &s : audio.slots)
         for (int c = 0; c < 2; c++)
         {
