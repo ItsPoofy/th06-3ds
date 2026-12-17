@@ -10,18 +10,22 @@
 #include "audio/SoundPlayer.hpp"
 #include "core/utils.hpp"
 #include <array>
-#include "platform/3ds/diagnostics/Performance.hpp"
+#include "platform/3ds/diagnostics/Diagnostics.hpp"
+#include <algorithm>
 #include <span>
 #include <cassert>
 namespace
 {
 using namespace CtrSettings;
 int page = -1;
+// The first shown row of a scrolled page.
+int firstShown = 0;
 enum class Item
 {
     Lives,
     Bombs,
     Collect,
+    CatchUp,
     Fire,
     Focus,
     Keys,
@@ -32,9 +36,22 @@ enum class Item
     Fps,
     Rank,
     PerformanceLog,
+    LogError,
+    LogStartup,
+    LogLifecycle,
+    LogScene,
+    LogFrame,
+    LogGpu,
+    LogTexture,
+    LogMemory,
+    LogAudio,
+    LogInput,
+    LogReplay,
+    LogTiming,
     BossBar,
     Bgm,
     Sfx,
+    AllowBoost,
     Sound,
     Language,
     Graphics,
@@ -49,6 +66,15 @@ struct Option
     std::string (*value)();
     bool (*adjust)(int);
 };
+template <unsigned category> constexpr Option LogOption(Item id, const char *label)
+{
+    return {id, label, []() -> std::string { return LogCategory(category) ? "On" : "Off"; },
+            [](int) {
+                ToggleLogCategory(category);
+                return true;
+            }};
+}
+static_assert(unsigned(TouhouCtr::Log::Category::Count) == 12);
 const Option options[] = {
     {Item::Lives, "Player", []() -> std::string { return std::to_string(g_Supervisor.cfg.lifeCount + 1); },
      [](int d) {
@@ -63,6 +89,11 @@ const Option options[] = {
     {Item::Collect, "PoC", []() -> std::string { return Enabled(Toggle::AutoCollect) ? "Always" : "Max Power Only"; },
      [](int d) {
          ChangeToggle(Toggle::AutoCollect);
+         return true;
+     }},
+    {Item::CatchUp, "Catch Up", []() -> std::string { return Enabled(Toggle::CatchUp) ? "On" : "Off"; },
+     [](int) {
+         ChangeToggle(Toggle::CatchUp);
          return true;
      }},
     {Item::Fire, "Toggle Fire", []() -> std::string { return Enabled(Toggle::Fire) ? "On" : "Off"; },
@@ -110,12 +141,24 @@ const Option options[] = {
      []() -> std::string {
          if (!Enabled(Toggle::PerformanceLog))
              return "Off";
-         return CtrPerformance::Failed() ? "Error" : "On";
+         return TouhouCtr::Profiler::Failed() ? "Error" : "On";
      },
      [](int) {
          ChangeToggle(Toggle::PerformanceLog);
          return true;
      }},
+    LogOption<0>(Item::LogError, "Error Log"),
+    LogOption<1>(Item::LogStartup, "Startup Log"),
+    LogOption<2>(Item::LogLifecycle, "Lifecycle Log"),
+    LogOption<3>(Item::LogScene, "Scene Log"),
+    LogOption<4>(Item::LogFrame, "Frame Log"),
+    LogOption<5>(Item::LogGpu, "GPU Log"),
+    LogOption<6>(Item::LogTexture, "Texture Log"),
+    LogOption<7>(Item::LogMemory, "Memory Log"),
+    LogOption<8>(Item::LogAudio, "Audio Log"),
+    LogOption<9>(Item::LogInput, "Input Log"),
+    LogOption<10>(Item::LogReplay, "Replay Log"),
+    LogOption<11>(Item::LogTiming, "Timing Log"),
     {Item::BossBar, "Boss Bar",
      []() -> std::string {
          return BossBar() == BossBarStyle::Classic                                   ? "Classic"
@@ -136,6 +179,11 @@ const Option options[] = {
          ChangeVolume(false, d);
          return true;
      }},
+    {Item::AllowBoost, "Allow 200%", []() -> std::string { return Enabled(Toggle::AllowBoost) ? "On" : "Off"; },
+     [](int) {
+         ChangeToggle(Toggle::AllowBoost);
+         return true;
+     }},
     {Item::Sound, "Sound Set", []() -> std::string { return SoundPackName(); },
      [](int d) { return CtrOptionActions::ChangeSound(d); }},
     {Item::Language, "Language", []() -> std::string { return English() ? "English" : "日本語"; },
@@ -153,13 +201,16 @@ const Option options[] = {
     {Item::Reset, "Reset Defaults", nullptr, nullptr},
     {Item::Back, "Back", nullptr, nullptr},
 };
-constexpr Item gameplay[] = {Item::Lives, Item::Bombs, Item::Collect, Item::Back};
+constexpr Item gameplay[] = {Item::Lives, Item::Bombs, Item::Collect, Item::CatchUp, Item::Back};
 constexpr Item controls[] = {Item::Fire, Item::Focus, Item::Keys, Item::Back};
 constexpr Item display[] = {Item::Screen,  Item::Alignment, Item::Hitbox, Item::QuickInfo,
                             Item::BossBar, Item::Fps,       Item::Rank,   Item::Back};
-constexpr Item audio[] = {Item::Bgm, Item::Sfx, Item::Sound, Item::Back};
+constexpr Item audio[] = {Item::Bgm, Item::Sfx, Item::Sound, Item::AllowBoost, Item::Back};
 constexpr Item content[] = {Item::Language, Item::Graphics, Item::Sprites, Item::Reset, Item::Back};
-constexpr Item diagnostics[] = {Item::PerformanceLog, Item::Back};
+constexpr Item diagnostics[] = {Item::PerformanceLog, Item::LogError, Item::LogStartup, Item::LogLifecycle,
+                                Item::LogScene,       Item::LogFrame, Item::LogGpu,     Item::LogTexture,
+                                Item::LogMemory,      Item::LogAudio, Item::LogInput,   Item::LogReplay,
+                                Item::LogTiming,      Item::Back};
 struct Page
 {
     const char *heading;
@@ -198,6 +249,17 @@ int CtrOptions::ControlsRow()
         if (At(i) == Item::Keys)
             return i;
     return 0;
+}
+int CtrOptions::FirstShownRow(int cursor)
+{
+    const int count = RowCount();
+    if (page < 0 || count <= VisibleRows)
+        return firstShown = 0;
+    if (cursor < firstShown)
+        firstShown = cursor;
+    else if (cursor >= firstShown + VisibleRows)
+        firstShown = cursor - VisibleRows + 1;
+    return firstShown = std::clamp(firstShown, 0, count - VisibleRows);
 }
 int CtrOptions::RowCount()
 {
@@ -250,6 +312,7 @@ int CtrOptions::Update(MainMenu &menu)
         if (select)
         {
             page = menu.cursor;
+            firstShown = 0;
             menu.cursor = 0;
             menu.stateTimer = 0;
             g_SoundPlayer.PlaySoundByIdx(SOUND_SELECT);

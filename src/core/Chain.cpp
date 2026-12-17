@@ -3,7 +3,7 @@
 
 #include <new>
 #ifdef __3DS__
-#include "platform/3ds/diagnostics/Performance.hpp"
+#include "platform/3ds/diagnostics/Diagnostics.hpp"
 #endif
 
 Chain g_Chain;
@@ -158,7 +158,7 @@ restart_from_first_job:
             int result;
             {
 #ifdef __3DS__
-                CtrPerformance::CallbackScope timing(CtrPerformance::Phase::Update, current->priority);
+                TouhouCtr::Profiler::CallbackScope timing(TouhouCtr::Profiler::Phase::Update, current->priority);
 #endif
                 result = current->callback(current->arg);
             }
@@ -217,7 +217,7 @@ int Chain::RunDrawChain(void)
             int result;
             {
 #ifdef __3DS__
-                CtrPerformance::CallbackScope timing(CtrPerformance::Phase::Draw, current->priority);
+                TouhouCtr::Profiler::CallbackScope timing(TouhouCtr::Profiler::Phase::Draw, current->priority);
 #endif
                 result = current->callback(current->arg);
             }

@@ -18,7 +18,7 @@ void CtrReplayPortraits::Draw(int character, unsigned opacity)
     if (!portrait.ready)
         return;
     CtrNative::DrawImage({&portrait.gpu, &portrait.sub}, 400 - portrait.sub.width, 0,
-                         C2D_Color32(255, 255, 255, opacity));
+                         TouhouCtr::Rgba(255, 255, 255, opacity));
 }
 void CtrReplayPortraits::Release()
 {

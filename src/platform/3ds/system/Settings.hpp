@@ -18,7 +18,9 @@ enum class Toggle
     AutoCollect,
     Fps,
     Rank,
-    PerformanceLog
+    PerformanceLog,
+    AllowBoost,
+    CatchUp
 };
 enum class BossBarStyle
 {
@@ -64,4 +66,7 @@ bool CollectAtTop(int power, float y);
 void ReplayCollection(bool always);
 void EndReplayCollection();
 void ReplayOptions(unsigned flags);
+// The debug log categories, one bit per TouhouCtr::Log::Category.
+bool LogCategory(unsigned category);
+void ToggleLogCategory(unsigned category);
 }

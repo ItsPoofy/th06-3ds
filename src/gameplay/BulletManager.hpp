@@ -39,10 +39,18 @@ struct BulletTypeSprites
     u8 bulletHeight;
 };
 
+struct BulletAnimation
+{
+    ZunVec3 grazeSize;
+    u8 bulletHeight;
+    i8 drawGroup;
+    AnmVm spriteBullet;
+    AnmVm effect;
+    AnmVm cancel;
+};
+
 struct Bullet
 {
-    // Per-tick state precedes the sprites so that an update or draw pass
-    // reads it from the same few cache lines as the active VM's hot fields.
     ZunVec3 pos;
     ZunVec3 velocity;
     f32 speed;
@@ -53,15 +61,6 @@ struct Bullet
     u16 unk_5c0;
     u8 unk_5c2;
     u8 isGrazed;
-    struct
-    {
-        ZunVec3 grazeSize;
-        u8 bulletHeight;
-        i8 drawGroup;
-        AnmVm spriteBullet;
-        AnmVm effect;
-        AnmVm cancel;
-    } sprites;
     ZunVec3 ex4Acceleration;
     f32 ex5Float0;
     f32 dirChangeSpeed;
@@ -74,13 +73,15 @@ struct Bullet
     i16 spriteOffset;
     u16 unk_5bc;
 
+    BulletAnimation *sprites;
+
     AnmVm &DrawSprite()
     {
         if (state == 5)
-            return sprites.cancel;
+            return sprites->cancel;
         if (state >= 2 && state <= 4)
-            return sprites.effect;
-        return sprites.spriteBullet;
+            return sprites->effect;
+        return sprites->spriteBullet;
     }
 };
 
@@ -136,42 +137,20 @@ struct BulletManager
     BulletTypeSprites bulletTypeTemplates[16];
     static constexpr unsigned Capacity = 640;
     Bullet bullets[Capacity];
-    static_assert(Capacity % 32 == 0);
-    u32 occupied[Capacity / 32];
+    BulletAnimation animations[Capacity];
+    SlotMask<Capacity> occupied;
 #ifdef __3DS__
     CtrBullets::DrawOrder<Capacity> drawOrder;
 #endif
 
-    // Each pass visits live slots in pool order. Releasing the current slot is safe.
-    struct ActiveSlots
-    {
-        const u32 *words;
-        unsigned base = 0;
-        u32 remaining;
-
-        explicit ActiveSlots(const u32 *occupied) : words(occupied), remaining(occupied[0]) {}
-
-        unsigned Next()
-        {
-            while (!remaining)
-            {
-                base += 32;
-                if (base >= Capacity)
-                    return Capacity;
-                remaining = words[base / 32];
-            }
-            const unsigned index = base + std::countr_zero(remaining);
-            remaining &= remaining - 1;
-            return index;
-        }
-    };
+    using ActiveSlots = SlotMask<Capacity>::Cursor;
 
     Bullet *AllocateBullet();
     void ReleaseBullet(unsigned index);
 
     Laser lasers[64];
     SlotMask<64> laserSlots;
-    i32 nextBulletIndex;
+    unsigned nextBulletIndex;
     i32 bulletCount;
     ZunTimer time;
     const char *bulletAnmPath;

@@ -1,3 +1,4 @@
+#include "platform/3ds/rendering/NativeImage.hpp"
 #include "platform/3ds/menu/ReplayFlow.hpp"
 #include "platform/3ds/menu/ReplayStageGrid.hpp"
 #include "platform/3ds/menu/RecordHeadings.hpp"
@@ -10,7 +11,7 @@
 #include "practice/RunTransition.hpp"
 #include "core/utils.hpp"
 #include <3ds.h>
-#include <citro2d.h>
+#include <touhou_ctr/ScreenTypes.hpp>
 #include <algorithm>
 #include <string>
 
@@ -128,8 +129,8 @@ void CtrReplayFlow::DrawConfirmation()
     if (!confirming)
         return;
     const float opacity = CtrMenuTiming::Progress(frame);
-    C2D_DrawRectSolid(0, 0, 0, 320, 240, C2D_Color32(0, 0, 0, unsigned(217 * opacity)));
-    CtrRecordHeadings::DrawText(HeadingId::ReplayConfirm, 160, 78, C2D_Color32(255, 255, 255, unsigned(255 * opacity)),
+    CtrNative::ScreenBatch::Solid(0, 0, 0, 320, 240, TouhouCtr::Rgba(0, 0, 0, unsigned(217 * opacity)));
+    CtrRecordHeadings::DrawText(HeadingId::ReplayConfirm, 160, 78, TouhouCtr::Rgba(255, 255, 255, unsigned(255 * opacity)),
                                 true);
     for (int i = 0; i < 2; i++)
     {

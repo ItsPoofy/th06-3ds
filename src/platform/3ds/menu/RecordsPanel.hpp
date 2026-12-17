@@ -1,6 +1,6 @@
 #pragma once
 #include "../../../../assets/records_labels.hpp"
-#include <citro2d.h>
+#include <touhou_ctr/ScreenTypes.hpp>
 #include "platform/3ds/menu/MenuCanvas.hpp"
 namespace CtrRecordsPanel
 {

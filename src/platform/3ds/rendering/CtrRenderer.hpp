@@ -3,6 +3,7 @@
 #include "platform/3ds/rendering/MenuLayer.hpp"
 #include "platform/3ds/rendering/SpriteVertex.hpp"
 #include <touhou_ctr/FogTable.hpp>
+#include <touhou_ctr/FrameLifecycle.hpp>
 #include <touhou_ctr/SceneRaster.hpp>
 #include <touhou_ctr/SpritePipeline.hpp>
 #include "platform/3ds/rendering/SceneResolution.hpp"
@@ -90,40 +91,42 @@ class CtrRenderer final : public GfxInterface
     void DrawSpriteQuads(i32 count);
     CtrGraphics::SpriteVertex *ReserveSpriteVertices(u32 count)
     {
-        if (!frameOpen)
+        if (!frames.IsOpen())
             BeginFrame();
-        if (!frameOpen)
+        if (!frames.IsOpen())
             return nullptr;
-        if (count > MaxVertices - vertexCursor)
-        {
+        auto *allocation = pipeline.Reserve(count);
+        if (!allocation)
             error = true;
-            return nullptr;
-        }
-        auto *allocation = vertices + vertexCursor;
-        vertexCursor += count;
         return allocation;
     }
     void SwapBuffers() override;
     GfxTextureHandle LoadPreparedTexture(const char *path, u32 &width, u32 &height);
     void UpdateTextRows(i32 y, i32 width, i32 height, const u8 *rgba);
     C3D_Tex *TextureImage(GfxTextureHandle handle);
+    // Moves hot textures to VRAM at the next frame begin, when the GPU is idle.
+    void RequestTexturePromotion() { promoteTextures = true; }
     void SetGameplayLayout(bool playing)
     {
         gameplayLayout = playing;
         RefreshSceneScale();
     }
     void BeginGameplayUi();
-    void CompleteScene() { sceneComplete = true; }
+    void CompleteScene();
     void InvalidateScene() { sceneComplete = false; }
     void BeginMenuLayer(bool clear = true);
     // Drops this frame's lower-screen layer when its scene has ended.
     void DiscardMenuLayer() { menuLayer.Reset(); }
     void EndMenuLayer();
     void ShowLoadingScreen();
-    void SuspendForApplet();
+    bool SuspendForApplet() { return frames.PrepareForApplet(); }
+    bool TakeResume() { return frames.TakeResume(); }
     void ResumeFromApplet();
-    void PrepareForExit();
+    void PrepareForExit() { frames.PrepareForExit(); }
     void SynchronizeAssets();
+    // Starts the GPU on the draws of the callback that just ended.
+    void KickPassDraws();
+    void RetireTexture(C3D_Tex &texture) { frames.Retire(texture); }
     void SetStageDepthBias(float bias)
     {
         if (stageDepthBias != bias)
@@ -149,16 +152,12 @@ class CtrRenderer final : public GfxInterface
     };
     using Vertex = CtrGraphics::SpriteVertex;
     static_assert(sizeof(Vertex) == 24);
-    static void OnLifecycle(APT_HookType type, void *context);
-    aptHookCookie lifecycleHook{};
-    bool lifecycleHooked = false, suspended = false, exiting = false;
     bool Start();
     void BeginFrame();
     void ApplyState();
     void DrawVertices(PrimitiveType type, i32 first, i32 count, bool quads);
     void DrawClearRectangle(int x, int y, int width, int height, u32 color);
     void ApplyFog();
-    void EndSegment();
     void SplitSegment();
     void FinishTextureReads();
     bool SceneHoldsFill(u32 bits, u32 depth) const;
@@ -172,18 +171,19 @@ class CtrRenderer final : public GfxInterface
     C3D_RenderTarget *sceneTarget = nullptr, *top = nullptr, *bottom = nullptr;
     static constexpr u32 MaxVertices = 131072;
     TouhouCtr::SpritePipeline<Vertex> pipeline;
-    Vertex *vertices = nullptr;
-    u32 vertexCursor = 0;
-    unsigned queuedCommands = 0;
-    bool frameOpen = false, error = false, started = false;
+    TouhouCtr::FrameLifecycle frames;
+    void KickRecorded();
+    // The UI layer of the scene texture holds no pixels since its last clear.
+    bool uiLayerBlank = false;
+    bool error = false, started = false;
     bool gameplayLayout = false, sceneComplete = false;
     bool drawingGameplayUi = false;
     bool gameplayUiCleared = false;
+    bool promoteTextures = false;
     TouhouCtr::Axis rasterX{}, rasterY{};
     float sceneScale = 1, scenePixel = 1;
     void RefreshSceneScale();
     std::vector<std::unique_ptr<Texture>> textures{1};
-    std::vector<std::unique_ptr<Texture>> retired;
     Texture *bound = nullptr;
     ZunMatrix matrices[4];
     ZunMatrix modelView;

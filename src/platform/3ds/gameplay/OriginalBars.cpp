@@ -43,11 +43,10 @@ void CtrOriginalBars::Shutdown()
 {
     sheet.Clear();
 }
-void CtrOriginalBars::Draw(C3D_RenderTarget *top)
+void CtrOriginalBars::Draw()
 {
     if (!sheet.ready)
         return;
-    C2D_SceneBegin(top);
     constexpr float rightBar = 400 - BarWidth;
     DrawRegion(Region(0, 0, BarWidth, BarHeight), 0, 0);
     DrawRegion(Region(BarWidth, 0, BarWidth, BarHeight), rightBar, 0);

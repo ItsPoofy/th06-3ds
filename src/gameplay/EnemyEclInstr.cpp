@@ -430,8 +430,8 @@ void ExInsCirnoRainbowBallJank(Enemy *enemy, EclRawInstr *instr)
         }
 
         currentBullet->spriteOffset = 15;
-        g_AnmManager->SetActiveSprite(&currentBullet->sprites.spriteBullet,
-                                      currentBullet->sprites.spriteBullet.baseSpriteIndex +
+        g_AnmManager->SetActiveSprite(&currentBullet->sprites->spriteBullet,
+                                      currentBullet->sprites->spriteBullet.baseSpriteIndex +
                                           currentBullet->spriteOffset);
         switch (effectIndex)
         {
@@ -574,13 +574,13 @@ void ExInsStage56Func4(Enemy *enemy, EclRawInstr *instr)
                     continue;
                 }
 
-                if (currentBullet->sprites.spriteBullet.sprite != NULL &&
-                    currentBullet->sprites.spriteBullet.sprite->heightPx >= 30.0f && currentBullet->spriteOffset != 5 &&
+                if (currentBullet->sprites->spriteBullet.sprite != NULL &&
+                    currentBullet->sprites->spriteBullet.sprite->heightPx >= 30.0f && currentBullet->spriteOffset != 5 &&
                     (g_Rng.GetRandomU16() % 4 == 0))
                 {
                     currentBullet->spriteOffset = 5;
-                    g_AnmManager->SetActiveSprite(&currentBullet->sprites.spriteBullet,
-                                                  currentBullet->sprites.spriteBullet.baseSpriteIndex +
+                    g_AnmManager->SetActiveSprite(&currentBullet->sprites->spriteBullet,
+                                                  currentBullet->sprites->spriteBullet.baseSpriteIndex +
                                                       currentBullet->spriteOffset);
 
                     playerBulletOffset.x = (currentBullet->pos.x) - g_Player.positionCenter.x;
@@ -615,13 +615,13 @@ void ExInsStage56Func4(Enemy *enemy, EclRawInstr *instr)
                     continue;
                 }
 
-                if (currentBullet->sprites.spriteBullet.sprite != NULL &&
-                    currentBullet->sprites.spriteBullet.sprite->heightPx >= 30.0f && currentBullet->spriteOffset != 5 &&
+                if (currentBullet->sprites->spriteBullet.sprite != NULL &&
+                    currentBullet->sprites->spriteBullet.sprite->heightPx >= 30.0f && currentBullet->spriteOffset != 5 &&
                     (g_Rng.GetRandomU16() % 4 == 0))
                 {
                     currentBullet->spriteOffset = 5;
-                    g_AnmManager->SetActiveSprite(&currentBullet->sprites.spriteBullet,
-                                                  currentBullet->sprites.spriteBullet.baseSpriteIndex +
+                    g_AnmManager->SetActiveSprite(&currentBullet->sprites->spriteBullet,
+                                                  currentBullet->sprites->spriteBullet.baseSpriteIndex +
                                                       currentBullet->spriteOffset);
 
                     playerBulletOffset.x = (currentBullet->pos.x) - g_Player.positionCenter.x;
@@ -920,8 +920,8 @@ void ExInsStage6Func8(Enemy *enemy, EclRawInstr *instr)
             continue;
         }
 
-        if (currentBullet->sprites.spriteBullet.sprite != NULL &&
-            currentBullet->sprites.spriteBullet.sprite->heightPx >= 30.0f)
+        if (currentBullet->sprites->spriteBullet.sprite != NULL &&
+            currentBullet->sprites->spriteBullet.sprite->heightPx >= 30.0f)
         {
             bulletProps.position = currentBullet->pos;
             bulletProps.sprite = 3;
@@ -960,13 +960,13 @@ void ExInsStage6Func9(Enemy *enemy, EclRawInstr *instr)
             continue;
         }
 
-        if (currentBullet->sprites.spriteBullet.sprite != NULL &&
-            currentBullet->sprites.spriteBullet.sprite->heightPx < 30.0f && currentBullet->speed == 0.0f)
+        if (currentBullet->sprites->spriteBullet.sprite != NULL &&
+            currentBullet->sprites->spriteBullet.sprite->heightPx < 30.0f && currentBullet->speed == 0.0f)
         {
             currentBullet->exFlags |= 0x10;
             currentBullet->spriteOffset = 2;
-            g_AnmManager->SetActiveSprite(&currentBullet->sprites.spriteBullet,
-                                          currentBullet->sprites.spriteBullet.baseSpriteIndex +
+            g_AnmManager->SetActiveSprite(&currentBullet->sprites->spriteBullet,
+                                          currentBullet->sprites->spriteBullet.baseSpriteIndex +
                                               currentBullet->spriteOffset);
             currentBullet->speed = 0.01f;
             currentBullet->timer.InitializeForPopup();
@@ -1006,13 +1006,13 @@ void ExInsStage6Func11(Enemy *enemy, EclRawInstr *instr)
             continue;
         }
 
-        if (currentBullet->sprites.spriteBullet.sprite != NULL &&
-            currentBullet->sprites.spriteBullet.sprite->heightPx < 30.0f && currentBullet->speed == 0.0f)
+        if (currentBullet->sprites->spriteBullet.sprite != NULL &&
+            currentBullet->sprites->spriteBullet.sprite->heightPx < 30.0f && currentBullet->speed == 0.0f)
         {
             currentBullet->exFlags |= 0x10;
             currentBullet->spriteOffset = 2;
-            g_AnmManager->SetActiveSprite(&currentBullet->sprites.spriteBullet,
-                                          currentBullet->sprites.spriteBullet.baseSpriteIndex +
+            g_AnmManager->SetActiveSprite(&currentBullet->sprites->spriteBullet,
+                                          currentBullet->sprites->spriteBullet.baseSpriteIndex +
                                               currentBullet->spriteOffset);
             currentBullet->speed = 0.01f;
             currentBullet->timer.InitializeForPopup();
@@ -1151,8 +1151,8 @@ void ExInsStageXFunc15(Enemy *enemy, EclRawInstr *instr)
             continue;
         }
 
-        if (currentBullet->sprites.spriteBullet.sprite != NULL &&
-            currentBullet->sprites.spriteBullet.sprite->heightPx >= 30.0f)
+        if (currentBullet->sprites->spriteBullet.sprite != NULL &&
+            currentBullet->sprites->spriteBullet.sprite->heightPx >= 30.0f)
         {
             totalIterations++;
             enemyAngle = ZUN_ATAN2F(currentBullet->pos.y - enemy->position.y, currentBullet->pos.x - enemy->position.x);
@@ -1165,8 +1165,8 @@ void ExInsStageXFunc15(Enemy *enemy, EclRawInstr *instr)
                     continue;
                 }
 
-                if (innerBullet->sprites.spriteBullet.sprite != NULL &&
-                    innerBullet->sprites.spriteBullet.sprite->heightPx < 30.0f && innerBullet->speed == 0.0f &&
+                if (innerBullet->sprites->spriteBullet.sprite != NULL &&
+                    innerBullet->sprites->spriteBullet.sprite->heightPx < 30.0f && innerBullet->speed == 0.0f &&
                     (distance = ZUN_SQRTF(
                          (innerBullet->pos.x - currentBullet->pos.x) * (innerBullet->pos.x - currentBullet->pos.x) +
                          (innerBullet->pos.y - currentBullet->pos.y) * (innerBullet->pos.y - currentBullet->pos.y))) <
@@ -1181,8 +1181,8 @@ void ExInsStageXFunc15(Enemy *enemy, EclRawInstr *instr)
                     innerBullet->angle = (bulletsAngle - enemyAngle) * 2.2f + enemyAngle;
                     sincosmul(&innerBullet->ex4Acceleration, innerBullet->angle, 0.01f);
                     innerBullet->spriteOffset += 1;
-                    g_AnmManager->SetActiveSprite(&innerBullet->sprites.spriteBullet,
-                                                  innerBullet->sprites.spriteBullet.baseSpriteIndex +
+                    g_AnmManager->SetActiveSprite(&innerBullet->sprites->spriteBullet,
+                                                  innerBullet->sprites->spriteBullet.baseSpriteIndex +
                                                       innerBullet->spriteOffset);
                 }
             }

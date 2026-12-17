@@ -1,7 +1,7 @@
 #include "platform/3ds/system/Settings.hpp"
 #include "platform/3ds/system/DisplaySettings.hpp"
 #include <atomic>
-#include "platform/3ds/diagnostics/Performance.hpp"
+#include "platform/3ds/diagnostics/Diagnostics.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -22,6 +22,8 @@ struct Preferences
     bool fps = true;
     bool rank = false;
     bool performanceLog = false;
+    bool allowBoost = false;
+    bool catchUp = false;
     bool practiceStopAfterSection = true;
     unsigned char language = 1;
     unsigned char graphics = 0;
@@ -29,6 +31,7 @@ struct Preferences
     unsigned char sprites = 0;
     unsigned char bgm = 100;
     unsigned char sfx = 100;
+    unsigned short logCategories = TouhouCtr::Log::DefaultCategories;
 };
 Preferences preferences;
 std::atomic_int bgmVolume{preferences.bgm};
@@ -46,14 +49,16 @@ struct SettingsFile
     unsigned char screen, bgm, sfx;
     unsigned char hitbox, focus, fire, quickInfo, autoCollect, fps;
     unsigned char language, graphics, sound, sprites, bossBar, rank, practiceStopAfterSection, performanceLog;
+    unsigned char allowBoost, catchUp;
+    unsigned char logCategories[2];
 };
-static_assert(sizeof(SettingsFile) == 21);
-constexpr std::array<size_t, 10> FileSizes{0, 10, 11, 12, 13, 17, 18, 19, 20, 21};
+static_assert(sizeof(SettingsFile) == 25);
+constexpr std::array<size_t, 13> FileSizes{0, 10, 11, 12, 13, 17, 18, 19, 20, 21, 22, 23, 25};
 SettingsFile Encode(const Preferences &value)
 {
     SettingsFile file{};
     std::memcpy(file.magic, "THS", 3);
-    file.version = 9;
+    file.version = 12;
     file.screen = static_cast<unsigned char>(value.screen);
     file.bgm = value.bgm;
     file.sfx = value.sfx;
@@ -71,6 +76,10 @@ SettingsFile Encode(const Preferences &value)
     file.bossBar = static_cast<unsigned char>(value.bossBar);
     file.practiceStopAfterSection = value.practiceStopAfterSection;
     file.performanceLog = value.performanceLog;
+    file.allowBoost = value.allowBoost;
+    file.catchUp = value.catchUp;
+    file.logCategories[0] = value.logCategories & 0xff;
+    file.logCategories[1] = value.logCategories >> 8;
     return file;
 }
 bool Valid(const SettingsFile &file, size_t size)
@@ -78,10 +87,12 @@ bool Valid(const SettingsFile &file, size_t size)
     if (std::memcmp(file.magic, "THS", 3) || file.version == 0 || file.version >= FileSizes.size() ||
         size != FileSizes[file.version])
         return false;
-    const bool volumes = file.bgm <= 100 && file.sfx <= 100 && file.bgm % 10 == 0 && file.sfx % 10 == 0;
+    const int limit = file.allowBoost ? 200 : 100;
+    const bool volumes = file.allowBoost <= 1 && file.bgm <= limit && file.sfx <= limit &&
+                         file.bgm % 10 == 0 && file.sfx % 10 == 0;
     const bool switches = file.hitbox < 2 && file.focus < 2 && file.fire < 2 && file.quickInfo < 2 &&
                           file.autoCollect < 2 && file.fps < 2 && file.rank < 2 && file.practiceStopAfterSection < 2 &&
-                          file.performanceLog < 2;
+                          file.performanceLog < 2 && file.catchUp < 2;
     const bool content = file.language < 2 && file.graphics < 2 && file.sound < 4 && file.sprites < 2;
     return file.screen < int(ScreenMode::Count) && file.bossBar < 3 && volumes && switches && content;
 }
@@ -89,6 +100,10 @@ bool &ToggleValue(Toggle setting)
 {
     switch (setting)
     {
+    case Toggle::CatchUp:
+        return preferences.catchUp;
+    case Toggle::AllowBoost:
+        return preferences.allowBoost;
     case Toggle::Hitbox:
         return preferences.hitbox;
     case Toggle::Focus:
@@ -150,6 +165,11 @@ void CtrSettings::Load()
     preferences.graphics = file.graphics;
     preferences.sound = file.sound;
     preferences.sprites = file.sprites;
+    preferences.allowBoost = file.allowBoost;
+    preferences.catchUp = file.catchUp;
+    preferences.logCategories =
+        (file.logCategories[0] | file.logCategories[1] << 8) & ((1u << unsigned(TouhouCtr::Log::Category::Count)) - 1);
+    TouhouCtr::Log::SetCategories(preferences.logCategories);
     preferences.bgm = file.bgm;
     preferences.sfx = file.sfx;
     bgmVolume = file.bgm;
@@ -168,7 +188,8 @@ void CtrSettings::Save()
 void CtrSettings::Reset()
 {
     preferences = Preferences{};
-    CtrPerformance::SetEnabled(false);
+    CtrDiagnostics::SetPerformanceLog(false);
+    TouhouCtr::Log::SetCategories(preferences.logCategories);
     bgmVolume = preferences.bgm;
     sfxVolume = preferences.sfx;
     CtrDisplay::Reset();
@@ -261,7 +282,7 @@ void CtrSettings::ChangeVolume(bool music, int direction)
 {
     auto &volume = music ? bgmVolume : sfxVolume;
     auto &preference = music ? preferences.bgm : preferences.sfx;
-    preference = std::clamp(volume.load() + direction * 10, 0, 100);
+    preference = std::clamp(volume.load() + direction * 10, 0, preferences.allowBoost ? 200 : 100);
     volume = preference;
 }
 bool CtrSettings::Enabled(Toggle setting)
@@ -272,9 +293,14 @@ void CtrSettings::ChangeToggle(Toggle setting)
 {
     auto &value = ToggleValue(setting);
     value = !value;
+    if (setting == Toggle::AllowBoost && !value)
+    {
+        ChangeVolume(true, 0);
+        ChangeVolume(false, 0);
+    }
     if (setting == Toggle::PerformanceLog)
     {
-        CtrPerformance::SetEnabled(value);
+        CtrDiagnostics::SetPerformanceLog(value);
         Save();
     }
 }
@@ -303,4 +329,14 @@ void CtrSettings::ReplayOptions(unsigned flags)
 {
     replay =
         ReplayConfiguration{(flags & 1) != 0, ContentPreferences{(flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0}};
+}
+bool CtrSettings::LogCategory(unsigned category)
+{
+    return preferences.logCategories & (1u << category);
+}
+void CtrSettings::ToggleLogCategory(unsigned category)
+{
+    preferences.logCategories ^= 1u << category;
+    TouhouCtr::Log::SetCategories(preferences.logCategories);
+    Save();
 }

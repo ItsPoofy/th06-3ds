@@ -383,9 +383,11 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
 
     SDL_FillRect(g_TextBufferSurface, nullptr, 0);
 
-    if (!outlined && singleLineTitle && shadowColor == 0 && regularText &&
-        regularText->format->format == SDL_PIXELFORMAT_RGBA32 && !SDL_MUSTLOCK(regularText) &&
-        !SDL_MUSTLOCK(g_TextBufferSurface))
+    // A black dialogue shadow uses the same coverage as the foreground.
+    // Avoid a second layout, rasterization and surface conversion.
+    if (!outlined && (singleLineTitle || role == FontRole::Dialogue) && !(shadowColor & 0xffffff) && regularText &&
+        regularText->format->BytesPerPixel == 4 && regularText->format->Amask == 0xff000000 &&
+        !SDL_MUSTLOCK(regularText) && !SDL_MUSTLOCK(g_TextBufferSurface))
     {
         DrawBlackShadow(*regularText, *g_TextBufferSurface, xPos * 2 + 3, 2);
     }

@@ -34,13 +34,13 @@ void Label(const char *text, float x, float y, bool selected, unsigned alpha, bo
             if (selected && enabled)
             {
                 CtrNative::DrawTextGradient({&atlas.gpu, &sub}, centered ? x - label.w * .5f : x - 5, y - 5,
-                                            C2D_Color32(255, 255, 128, alpha), label.faceTop, label.faceBottom);
+                                            TouhouCtr::Rgba(255, 255, 128, alpha), label.faceTop, label.faceBottom);
                 return;
             }
             CtrNative::DrawImage(
                 {&atlas.gpu, &sub}, centered ? x - label.w * .5f : x - 5,
                 std::strstr(text, "prompt-native") ? y : y - 5,
-                C2D_Color32(enabled ? 255 : 128, enabled ? 255 : 128, enabled ? (selected ? 128 : 255) : 128, alpha));
+                TouhouCtr::Rgba(enabled ? 255 : 128, enabled ? 255 : 128, enabled ? (selected ? 128 : 255) : 128, alpha));
             return;
         }
     CtrPresentation::DrawText(text, x, y, selected, alpha, centered);
@@ -92,7 +92,7 @@ void CtrPractice::DrawDescription(int type, unsigned alpha, float slide)
                                   1 - float(label.y + label.h) / atlas.gpu.height};
             // Trimmed captions share one top edge regardless of their ink height.
             const float x = std::round(200 - label.w * .5f);
-            CtrNative::DrawImage({&atlas.gpu, &sub}, x + slide, DescriptionTop, C2D_Color32(255, 255, 255, alpha));
+            CtrNative::DrawImage({&atlas.gpu, &sub}, x + slide, DescriptionTop, TouhouCtr::Rgba(255, 255, 255, alpha));
             return;
         }
 }

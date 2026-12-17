@@ -36,7 +36,8 @@ bool CtrKeyboard::InputName(char (&name)[9], const char *hint)
     swkbdSetValidation(&keyboard, SWKBD_ANYTHING, SWKBD_FILTER_CALLBACK, 0);
     swkbdSetFilterCallback(&keyboard, ValidateName, nullptr);
     auto *renderer = static_cast<CtrRenderer *>(g_GfxBackend);
-    renderer->SuspendForApplet();
+    if (!renderer->SuspendForApplet())
+        return false;
     const auto button = swkbdInputText(&keyboard, text, sizeof(text));
     renderer->ResumeFromApplet();
     CtrGameLoop::ResetClock();
@@ -56,7 +57,8 @@ bool CtrKeyboard::InputName(char (&name)[9], const char *hint)
 void CtrKeyboard::ShowError(const char *message)
 {
     auto *renderer = static_cast<CtrRenderer *>(g_GfxBackend);
-    renderer->SuspendForApplet();
+    if (!renderer->SuspendForApplet())
+        return;
     errorConf dialog;
     errorInit(&dialog, ERROR_TEXT, CFG_LANGUAGE_EN);
     errorText(&dialog, message);

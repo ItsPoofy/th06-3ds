@@ -47,7 +47,7 @@ void CtrGameplayLogo::Capture(const AnmVm *vms)
         part.sy = vm.scaleY * scale;
         part.angle = vm.rotation.z;
         const unsigned a = (vm.color >> 24) * 88 / 255;
-        part.color = C2D_Color32((vm.color >> 16) & 255, (vm.color >> 8) & 255, vm.color & 255, a);
+        part.color = TouhouCtr::Rgba((vm.color >> 16) & 255, (vm.color >> 8) & 255, vm.color & 255, a);
     }
 }
 void CtrGameplayLogo::Draw()

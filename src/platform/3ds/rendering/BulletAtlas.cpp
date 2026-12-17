@@ -1,7 +1,11 @@
 #include "platform/3ds/rendering/BulletAtlas.hpp"
 #include "animation/AnmManager.hpp"
+#include "animation/AnmIdx.hpp"
+#include "platform/3ds/rendering/CtrRenderer.hpp"
 #include "platform/3ds/rendering/TextureFormat.hpp"
+#include <touhou_ctr/TextureFile.hpp>
 #include <touhou_ctr/TiledTexture.hpp>
+#include <touhou_ctr/VramTexture.hpp>
 #include <algorithm>
 #include <cstring>
 
@@ -33,7 +37,7 @@ struct Shelf
 
 void CopyFrame(const C3D_Tex &source, C3D_Tex &atlas, const AnmLoadedSprite &sprite, const Shelf &shelf)
 {
-    const unsigned bytes = CtrTexture::BytesPerPixel(source.fmt);
+    const unsigned bytes = TouhouCtr::BytesPerPixel(source.fmt);
     const int width = int(sprite.widthPx);
     const int height = int(sprite.heightPx);
     for (int row = -1; row <= height; ++row)
@@ -55,7 +59,7 @@ void CtrGraphics::PadBulletAtlas(C3D_Tex &texture, const AnmRawEntry &sheet, Anm
 {
     // Retry keeps the GPU texture but recreates the sprite descriptors.
     if (sheet.width != SourceSize || sheet.height != SourceSize || texture.height != SourceSize ||
-        texture.width != (reuse ? AtlasWidth : SourceSize) || !CtrTexture::BytesPerPixel(texture.fmt))
+        texture.width != (reuse ? AtlasWidth : SourceSize) || !TouhouCtr::BytesPerPixel(texture.fmt))
         return;
 
     const auto frameAt = [&](int index) -> AnmLoadedSprite & {
@@ -101,4 +105,17 @@ void CtrGraphics::PadBulletAtlas(C3D_Tex &texture, const AnmRawEntry &sheet, Anm
         C3D_TexDelete(&texture);
         texture = atlas;
     }
+}
+void CtrGraphics::PromoteHotTextures(TouhouCtr::FrameLifecycle &frames)
+{
+    if (!g_AnmManager)
+        return;
+    auto &renderer = *static_cast<CtrRenderer *>(g_GfxBackend);
+    // Give the two bullet atlases first choice of VRAM.
+    for (const int file : {ANM_FILE_BULLET3, ANM_FILE_BULLET4})
+        if (auto *texture = renderer.TextureImage(g_AnmManager->textures[file].handle))
+            TouhouCtr::MoveTextureToVram(frames, *texture);
+    for (const int file : {ANM_FILE_ASCII, ANM_FILE_STAGEBG, ANM_FILE_PLAYER})
+        if (auto *texture = renderer.TextureImage(g_AnmManager->textures[file].handle))
+            TouhouCtr::MoveTextureToVram(frames, *texture, 16 * 1024);
 }

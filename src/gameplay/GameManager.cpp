@@ -1,4 +1,5 @@
 #include "gameplay/GameManager.hpp"
+#include <touhou_ctr/Log.hpp>
 #include "practice/Retry.hpp"
 #ifdef __3DS__
 #include "practice/Session.hpp"
@@ -489,7 +490,7 @@ ZunResult GameManager::AddedCallback(GameManager *mgr)
     else if (!mgr->isInReplay && !mgr->demoMode && !Practice::Current().Custom() &&
              !Practice::Th06Progress::VisitStage(mgr->difficulty, mgr->currentStage))
     {
-        CtrRuntime::Log("Unable to save practice stage visit");
+        TouhouCtr::Log::Error("Unable to save practice stage visit");
     }
 #endif
     return ZUN_SUCCESS;

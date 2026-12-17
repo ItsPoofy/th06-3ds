@@ -1,12 +1,13 @@
 #include "platform/3ds/gameplay/StageDepth.hpp"
 #include "gameplay/Stage.hpp"
 #include <algorithm>
-#include <array>
+#include <touhou_ctr/StageLayers.hpp>
 #include <cmath>
 #include <vector>
 namespace
 {
-std::array<std::vector<CtrStageDepth::LayerInstance>, 4> layers;
+TouhouCtr::StageLayers<4> layers;
+std::vector<CtrStageDepth::LayerInstance> instances;
 struct Plane
 {
     struct Rect
@@ -77,23 +78,21 @@ void CtrStageDepth::Prepare(const Stage &stage)
                     rank = std::max(rank, ranks[i] + 1);
             }
         }
-        // Keep file order within each layer. Bias post-projection depth by
-        // 64 depth24 steps per rank without moving the plane in screen XY.
-        const unsigned layer = object.zLevel;
-        if (layer < layers.size())
-            layers[layer].push_back({unsigned(instance - stage.objectInstances), -float(rank) * (1.f / 262144)});
         ranks.push_back(rank);
         planes.push_back(plane);
     }
+    instances.resize(planes.size());
+    // Bias post-projection depth by 64 depth24 steps per overlapping plane.
+    layers.Prepare(instances.data(), unsigned(planes.size()),
+                   [&](unsigned i) { return planes[i].layer; },
+                   [&](unsigned i) { return LayerInstance{i, -float(ranks[i]) * (1.f / 262144)}; });
 }
 std::span<const CtrStageDepth::LayerInstance> CtrStageDepth::Instances(unsigned layer)
 {
-    if (layer >= layers.size())
-        return {};
-    return layers[layer];
+    return layers.Instances(instances.data(), layer);
 }
 void CtrStageDepth::Clear()
 {
-    for (auto &layer : layers)
-        layer.clear();
+    layers = {};
+    instances.clear();
 }

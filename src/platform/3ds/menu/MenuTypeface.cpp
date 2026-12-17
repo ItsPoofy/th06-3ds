@@ -153,5 +153,5 @@ void CtrMenuTypeface::DrawMode(int mode, float centerX, float centerY, unsigned 
     const float w = atlas.gpu.width, h = atlas.gpu.height;
     Tex3DS_SubTexture sub{u16(modeWidth), u16(modeHeight), 0, 1 - top / h, modeWidth / w, 1 - (top + modeHeight) / h};
     CtrNative::DrawImage({&atlas.gpu, &sub}, std::round(centerX - modeWidth * .5f),
-                         std::round(centerY - modeHeight * .5f), C2D_Color32(255, 255, 255, opacity));
+                         std::round(centerY - modeHeight * .5f), TouhouCtr::Rgba(255, 255, 255, opacity));
 }

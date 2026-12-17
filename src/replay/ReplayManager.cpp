@@ -1,4 +1,5 @@
 #include <cstddef>
+#include <touhou_ctr/Log.hpp>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -397,7 +398,7 @@ ZunResult ReplayManager::AddedCallbackDemo(ReplayManager *mgr)
     else
         CtrSettings::ReplayCollection(std::memcmp(replayData->padding, "POC", 3) == 0);
     if (!CtrPresentation::FollowGraphicSet())
-        CtrRuntime::Log("Failed to load the replay's frame materials");
+        TouhouCtr::Log::Error("Failed to load the replay's frame materials");
 #endif
     g_GameManager.character = mgr->replayData->header->shottypeChara / 2;
     g_GameManager.shotType = mgr->replayData->header->shottypeChara % 2;
@@ -423,7 +424,7 @@ ZunResult ReplayManager::DeletedCallback(ReplayManager *mgr)
 #ifdef __3DS__
     CtrSettings::EndReplayCollection();
     if (!CtrPresentation::FollowGraphicSet())
-        CtrRuntime::Log("Failed to restore the frame materials after a replay");
+        TouhouCtr::Log::Error("Failed to restore the frame materials after a replay");
 #endif
     g_Chain.Cut(mgr->drawChain);
     mgr->drawChain = NULL;

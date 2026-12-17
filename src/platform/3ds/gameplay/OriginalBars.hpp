@@ -1,5 +1,5 @@
 #pragma once
-#include <citro2d.h>
+#include <touhou_ctr/ScreenTypes.hpp>
 // Side bars beside the half-scale PC frame in the OG screen mode.
 namespace CtrOriginalBars
 {
@@ -7,5 +7,5 @@ namespace CtrOriginalBars
 bool Load();
 void Shutdown();
 // Draws both bars and the stage and difficulty labels on the current top-screen scene.
-void Draw(C3D_RenderTarget *top);
+void Draw();
 }

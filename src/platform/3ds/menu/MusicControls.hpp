@@ -1,5 +1,5 @@
 #pragma once
-#include <citro2d.h>
+#include <touhou_ctr/ScreenTypes.hpp>
 // Music Room playback controls on the lower screen.
 namespace CtrMusicControls
 {

@@ -14,6 +14,7 @@
 #include "platform/3ds/system/GameLoop.hpp"
 #include "platform/3ds/menu/Presentation.hpp"
 #include "platform/3ds/menu/ReplayFlow.hpp"
+#include "platform/3ds/menu/ReplayPanel.hpp"
 #include "platform/3ds/menu/SelectionFlow.hpp"
 #include "platform/3ds/menu/SelectionLayout.hpp"
 #include "platform/3ds/gameplay/StageScores.hpp"
@@ -284,7 +285,11 @@ ZunResult MainMenu::DeletedCallback(MainMenu *menu)
 
     MainMenu::ReleaseTitleAnm();
 #ifdef __3DS__
-    CtrPresentation::ReleaseMenuText();
+    // Score and Music Room immediately reuse the title's font atlases.
+    if (g_Supervisor.curState == SUPERVISOR_STATE_RESULTSCREEN || g_Supervisor.curState == SUPERVISOR_STATE_MUSICROOM)
+        CtrReplayPanel::Release();
+    else
+        CtrPresentation::ReleaseMenuText();
 #endif
     for (i1 = ANM_FILE_SELECT01; i1 <= ANM_FILE_REPLAY; i1++)
     {

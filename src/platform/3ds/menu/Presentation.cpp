@@ -54,7 +54,25 @@ struct Texture : CtrAssets::PackedTexture
     void Draw(float x = 0, float y = 0, unsigned alpha = 255, unsigned brightness = 255)
     {
         if (ready)
-            CtrNative::DrawImage({&gpu, &sub}, x, y, C2D_Color32(brightness, brightness, brightness, alpha));
+            CtrNative::DrawImage({&gpu, &sub}, x, y, TouhouCtr::Rgba(brightness, brightness, brightness, alpha));
+    }
+    // Draws the columns left of from and right of to at 1:1.
+    void DrawBeside(int from, int to)
+    {
+        if (!ready)
+            return;
+        const auto strip = [this](int left, int right) {
+            if (right <= left)
+                return;
+            const float scale = (sub.right - sub.left) / sub.width;
+            Tex3DS_SubTexture part = sub;
+            part.width = u16(right - left);
+            part.left = sub.left + left * scale;
+            part.right = sub.left + right * scale;
+            CtrNative::DrawImage({&gpu, &part}, float(left), 0, TouhouCtr::Rgba(255, 255, 255, 255));
+        };
+        strip(0, std::min<int>(from, sub.width));
+        strip(std::max(to, 0), sub.width);
     }
     // Sample inside artwork edge texels to avoid seams.
     void DrawArtwork(unsigned alpha = 255, unsigned brightness = 255)
@@ -68,7 +86,7 @@ struct Texture : CtrAssets::PackedTexture
         inner.right -= 1.f / gpu.width;
         inner.top -= 1.f / gpu.height;
         inner.bottom += 1.f / gpu.height;
-        CtrNative::DrawImage({&gpu, &inner}, 0, 0, C2D_Color32(brightness, brightness, brightness, alpha),
+        CtrNative::DrawImage({&gpu, &inner}, 0, 0, TouhouCtr::Rgba(brightness, brightness, brightness, alpha),
                              float(sub.width) / inner.width, float(sub.height) / inner.height);
     }
 };
@@ -157,6 +175,9 @@ bool hasScene = false;
 bool openingTitle = false;
 int animationFrame = 0;
 int optionPage = 0;
+// The page row of the first captured option row, and whether rows are hidden above or below.
+int rowOffset = 0;
+bool moreAbove = false, moreBelow = false;
 struct PanelSnapshot
 {
     Panel panel;
@@ -166,6 +187,7 @@ struct PanelSnapshot
     unsigned headingOpacity;
     bool opening;
     int optionPage;
+    bool moreAbove, moreBelow;
 };
 struct PanelKey
 {
@@ -177,7 +199,7 @@ CtrPanelTransition<PanelSnapshot, PanelKey> panelTransition;
 bool panelBackwards = false, nativeMainEntrance = true;
 PanelSnapshot Snapshot()
 {
-    return {panel, rows, rowCount, headingX, headingY, headingOpacity, openingTitle, optionPage};
+    return {panel, rows, rowCount, headingX, headingY, headingOpacity, openingTitle, optionPage, moreAbove, moreBelow};
 }
 
 unsigned RGBA(unsigned argb)
@@ -187,7 +209,7 @@ unsigned RGBA(unsigned argb)
 void Shade(float w, float h)
 {
     for (unsigned i = 0; i < shadeCount; i++)
-        C2D_DrawRectSolid(0, 0, 0, w, h, RGBA(shades[i]));
+        CtrNative::ScreenBatch::Solid(0, 0, 0, w, h, RGBA(shades[i]));
 }
 const CtrUiAssets::Label *Find(Panel style, const std::string &text)
 {
@@ -228,10 +250,10 @@ void Label(Panel style, const std::string &text, float x, float y, bool selected
                           float(l->x + l->w) / sheet.gpu.width,
                           1 - float(l->y + l->h) / sheet.gpu.height};
     const unsigned color =
-        disabled   ? C2D_Color32(125, 125, 125, opacity)
-        : selected ? ((style == Panel::Main || style == Panel::Loading) ? C2D_Color32(255, 0, 0, opacity)
-                                                                        : C2D_Color32(255, 255, 128, opacity))
-                   : C2D_Color32(255, 255, 255, opacity);
+        disabled   ? TouhouCtr::Rgba(125, 125, 125, opacity)
+        : selected ? ((style == Panel::Main || style == Panel::Loading) ? TouhouCtr::Rgba(255, 0, 0, opacity)
+                                                                        : TouhouCtr::Rgba(255, 255, 128, opacity))
+                   : TouhouCtr::Rgba(255, 255, 255, opacity);
     const float left = std::round(centered ? x - l->w * sx / 2.f : x - 5 * sx), top = std::round(y - 5 * sy);
     if (selected && !disabled)
         CtrNative::DrawTextGradient({&sheet.gpu, &sub}, left, top, color, l->faceTop, l->faceBottom, sx, sy);
@@ -459,6 +481,8 @@ bool CtrPresentation::ReplacesMenu(const MainMenu &menu, int vmIndex)
 void CtrPresentation::CaptureMenu(const MainMenu &menu)
 {
     MarkScene();
+    rowOffset = 0;
+    moreAbove = moreBelow = false;
     openingTitle = menu.gameState == STATE_PRE_INPUT;
     animationFrame = menu.stateTimer;
     selectionBackdrop = false;
@@ -518,12 +542,17 @@ void CtrPresentation::CaptureMenu(const MainMenu &menu)
     else if (menu.gameState == STATE_OPTIONS)
     {
         panel = Panel::Options;
-        rowCount = CtrOptions::RowCount();
+        const int total = CtrOptions::RowCount();
         optionPage = CtrOptions::Page();
+        rowOffset = CtrOptions::FirstShownRow(menu.cursor);
+        rowCount = optionPage < 0 ? total : std::min(total - rowOffset, CtrOptions::VisibleRows);
+        moreAbove = rowOffset > 0;
+        moreBelow = rowOffset + rowCount < total;
         for (int i = 0; i < rowCount; i++)
         {
-            add(i, CtrOptions::Label(i), CtrOptions::Value(i));
-            rows[i].disabled = !CtrOptions::Adjustable(i) && !rows[i].value.empty();
+            const int row = rowOffset + i;
+            rows[i] = {CtrOptions::Label(row), CtrOptions::Value(row), row == menu.cursor, false};
+            rows[i].disabled = !CtrOptions::Adjustable(row) && !rows[i].value.empty();
         }
         for (int i = 0; i < rowCount; i++)
             styleRow(i, optionPage < 0 ? 0 : -3);
@@ -585,11 +614,18 @@ void CtrPresentation::DrawBackground(C3D_RenderTarget *top, C3D_RenderTarget *bo
     const bool replayMenu = g_Supervisor.wantedState == SUPERVISOR_STATE_MAINMENU &&
                             (g_MainMenu.gameState == STATE_REPLAY_ANIM || g_MainMenu.gameState == STATE_REPLAY_SELECT ||
                              g_MainMenu.gameState == STATE_REPLAY_UNLOAD);
-    C2D_SceneBegin(top);
+    CtrNative::ScreenBatch::Begin(top);
     if (gameplay)
     {
         // OG mode covers the whole top screen with the PC frame and its side bars.
-        if (!CtrLayout::Original())
+        // Top Only draws the opaque playfield over the middle at 1:1.
+        if (CtrLayout::Single())
+        {
+            const int width = CtrSceneResolution::Playfield(CtrLayout::WorldScale()).width;
+            const int left = (400 - width) / 2;
+            material.DrawBeside(left, left + width);
+        }
+        else if (!CtrLayout::Original())
             material.Draw();
     }
     else if (artwork.ready)
@@ -610,14 +646,14 @@ void CtrPresentation::DrawBackground(C3D_RenderTarget *top, C3D_RenderTarget *bo
     }
     else
         material.Draw();
-    C2D_SceneBegin(bottom);
+    CtrNative::ScreenBatch::Begin(bottom);
     if (gameplay)
         material.Draw(-40, -240);
     else if (surfaceName == "th06logo")
-        C2D_DrawRectSolid(0, 0, 0, 320, 240, 0xffffffff);
+        CtrNative::ScreenBatch::Solid(0, 0, 0, 320, 240, 0xffffffff);
     else if (panel == Panel::Selection)
     {
-        C2D_DrawRectSolid(0, 0, 0, 320, 240, 0xff000000);
+        CtrNative::ScreenBatch::Solid(0, 0, 0, 320, 240, 0xff000000);
         if (selectionBackdrop)
             CtrMenuBackdrop::Draw(CtrPresentation::SceneOpacity());
     }
@@ -635,7 +671,7 @@ void CtrPresentation::DrawBackground(C3D_RenderTarget *top, C3D_RenderTarget *bo
         if (backgroundMix < 1 && UsesBackdrop(previousSurfaceName))
             CtrMenuBackdrop::Draw(unsigned(255 * (1 - backgroundMix)));
         if (CtrSelectionReturn::From(STATE_DIFFICULTY_SELECT))
-            C2D_DrawRectSolid(0, 0, 0, 320, 240, unsigned(255 * (1 - CtrSelectionReturn::Progress())) << 24);
+            CtrNative::ScreenBatch::Solid(0, 0, 0, 320, 240, unsigned(255 * (1 - CtrSelectionReturn::Progress())) << 24);
         Shade(320, 240);
     }
 }
@@ -652,19 +688,17 @@ void DrawPanelInternal(const PanelSnapshot &view, C3D_RenderTarget *bottom)
         return;
     if (panel == Panel::Selection)
     {
-        C2D_SceneBegin(bottom);
+        CtrNative::ScreenBatch::Begin(bottom);
         CtrSelection::DrawTouchPanel();
         return;
     }
-    C2D_SceneBegin(bottom);
-    C2D_SetTintMode(C2D_TintMult);
+    CtrNative::ScreenBatch::Begin(bottom);
     if (panel == Panel::Main || panel == Panel::Loading)
     {
         if (openingTitle)
         {
             const unsigned pulse = 160 + unsigned(95 * (.5f + .5f * std::sin(animationFrame * .06f)));
             Label(panel, "Press any button", 160, 112, false, false, true, pulse);
-            C2D_SetTintMode(C2D_TintSolid);
             return;
         }
         for (int i = 0; i < rowCount; i++)
@@ -673,7 +707,10 @@ void DrawPanelInternal(const PanelSnapshot &view, C3D_RenderTarget *bottom)
         unsigned opacity = 0;
         for (int i = 0; i < rowCount; i++)
             opacity = std::max(opacity, rows[i].opacity);
-        Bunbunmaru::DrawVersion(0, opacity);
+        constexpr char version[] = "3DS Version " TH06_MENU_VERSION;
+        constexpr float height = 15;
+        const float left = 310 - CtrMenuTypeface::Width(version, height);
+        CtrMenuTypeface::Draw(version, left, 215, height, TouhouCtr::Rgba(255, 255, 255, opacity));
     }
     else
     {
@@ -688,10 +725,7 @@ void DrawPanelInternal(const PanelSnapshot &view, C3D_RenderTarget *bottom)
         {
             const auto &r = rows[i];
             const float y = y0 + i * spacing + r.slideY;
-            if (categories && i == rowCount - 1)
-                Bunbunmaru::DrawLabel(22 + r.slideX, y, r.selected, r.opacity);
-            else
-                Label(panel, r.label, 22 + r.slideX, y, r.selected, r.disabled, false, r.opacity);
+            Label(panel, r.label, 22 + r.slideX, y, r.selected, r.disabled, false, r.opacity);
             if (!r.value.empty())
             {
                 const auto *value = Find(panel, r.value);
@@ -704,11 +738,19 @@ void DrawPanelInternal(const PanelSnapshot &view, C3D_RenderTarget *bottom)
                 Label(panel, ">", 7 + r.slideX, y, true, false, false, r.opacity * pulse / 255);
             }
         }
+        if (panel == Panel::Options && (view.moreAbove || view.moreBelow))
+        {
+            const float last = y0 + (rowCount - 1) * spacing;
+            const unsigned color = TouhouCtr::Rgba(255, 255, 255, headingOpacity);
+            if (view.moreAbove)
+                CtrNative::ScreenBatch::Triangle(300 + headingX, y0 - 4, 308 + headingX, y0 - 4, 304 + headingX, y0 - 10, color);
+            if (view.moreBelow)
+                CtrNative::ScreenBatch::Triangle(300 + headingX, last + 22, 308 + headingX, last + 22, 304 + headingX, last + 28, color);
+        }
         if (panel == Panel::Controls)
             Label(panel, "A: Change   B: Save   SELECT: Unbind", 160 + headingX, 222 + headingY, true, false, true,
                   headingOpacity);
     }
-    C2D_SetTintMode(C2D_TintSolid);
 }
 
 void CtrPresentation::DrawMenu(C3D_RenderTarget *bottom)
@@ -756,20 +798,19 @@ bool CtrPresentation::IsSelection(const MainMenu &menu)
 }
 void CtrPresentation::DrawOverlays(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 {
-    for (unsigned i = 0; i < overlayCount; i++)
+    if (!overlayCount)
+        return;
+    for (bool upper : {true, false})
     {
-        C2D_SceneBegin(top);
-        C2D_DrawRectSolid(0, 0, 0, 400, 240, RGBA(overlays[i]));
-        C2D_SceneBegin(bottom);
-        C2D_DrawRectSolid(0, 0, 0, 320, 240, RGBA(overlays[i]));
+        CtrNative::ScreenBatch::Begin(upper ? top : bottom);
+        for (unsigned i = 0; i < overlayCount; ++i)
+            CtrNative::ScreenBatch::Solid(0, 0, 0, upper ? 400 : 320, 240, RGBA(overlays[i]));
     }
 }
 void CtrPresentation::DrawText(const char *text, float x, float y, bool selected, unsigned opacity, bool centered,
                                float sx, float sy)
 {
-    C2D_SetTintMode(C2D_TintMult);
     Label(panel, text, x, y, selected, false, centered, opacity, sx, sy);
-    C2D_SetTintMode(C2D_TintSolid);
 }
 unsigned CtrPresentation::LogoOpacity()
 {
@@ -821,11 +862,12 @@ void CtrPresentation::TouchMenu(MainMenu &menu, int x, int y)
             if (r.disabled || !r.opacity || x < r.slideX || x >= 320 + r.slideX || y < rowY - 4 ||
                 y >= rowY + spacing - 4)
                 continue;
-            menu.cursor = i;
+            menu.cursor = rowOffset + i;
             if (panel == Panel::Controls)
                 CtrControls::SelectByTouch();
             else
-                press(panel == Panel::Options && CtrOptions::Adjustable(i) ? TH_BUTTON_RIGHT : TH_BUTTON_SELECTMENU);
+                press(panel == Panel::Options && CtrOptions::Adjustable(rowOffset + i) ? TH_BUTTON_RIGHT
+                                                                                       : TH_BUTTON_SELECTMENU);
             return;
         }
     }
@@ -846,19 +888,19 @@ void CtrPresentation::DrawListBox(C3D_RenderTarget *top)
 {
     if (!listBoxCount)
         return;
-    C2D_SceneBegin(top);
+    CtrNative::ScreenBatch::Begin(top);
     for (unsigned i = 0; i < listBoxCount; i++)
     {
         const auto &box = listBoxes[i];
         const float origin = CtrMenuCanvas::ScreenLeft();
         const float left = origin + box.left / 2, right = origin + box.right / 2, y0 = box.top / 2, y1 = box.bottom / 2;
-        C2D_DrawRectSolid(left, y0, 0, right - left, y1 - y0, C2D_Color32(0, 0, 0, unsigned(150 * box.opacity)));
-        const unsigned color = C2D_Color32(255, 255, 255, unsigned(200 * box.opacity));
+        CtrNative::ScreenBatch::Solid(left, y0, 0, right - left, y1 - y0, TouhouCtr::Rgba(0, 0, 0, unsigned(150 * box.opacity)));
+        const unsigned color = TouhouCtr::Rgba(255, 255, 255, unsigned(200 * box.opacity));
         const float x = right - 8, half = 4, height = 4;
         if (box.above)
-            C2D_DrawTriangle(x - half, y0 + 3 + height, color, x + half, y0 + 3 + height, color, x, y0 + 3, color, 0);
+            CtrNative::ScreenBatch::Triangle(x - half, y0 + 3 + height, x + half, y0 + 3 + height, x, y0 + 3, color);
         if (box.below)
-            C2D_DrawTriangle(x - half, y1 - 3 - height, color, x + half, y1 - 3 - height, color, x, y1 - 3, color, 0);
+            CtrNative::ScreenBatch::Triangle(x - half, y1 - 3 - height, x + half, y1 - 3 - height, x, y1 - 3, color);
     }
 }
 void CtrPresentation::DrawContentFade(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
@@ -868,9 +910,9 @@ void CtrPresentation::DrawContentFade(C3D_RenderTarget *top, C3D_RenderTarget *b
     if (returnArtwork.ready)
     {
         const unsigned cover = unsigned(255 * (1 - contentOpacity));
-        C2D_SceneBegin(top);
+        CtrNative::ScreenBatch::Begin(top);
         returnArtwork.DrawArtwork(cover);
-        C2D_SceneBegin(bottom);
+        CtrNative::ScreenBatch::Begin(bottom);
         if (returnName == "select00")
             CtrMenuBackdrop::Draw(cover);
         else
@@ -884,11 +926,11 @@ void CtrPresentation::DrawContentFade(C3D_RenderTarget *top, C3D_RenderTarget *b
     // Composite current and outgoing artwork to match backgroundMix at content opacity.
     const float cover = 1 - shown, mix = crossfading ? backgroundMix : 1;
     const float outgoing = cover * (1 - mix), incoming = outgoing < 1 ? cover * mix / (1 - outgoing) : 0;
-    C2D_SceneBegin(top);
+    CtrNative::ScreenBatch::Begin(top);
     artwork.DrawArtwork(unsigned(255 * incoming));
     if (crossfading)
         previousArtwork.DrawArtwork(unsigned(255 * outgoing), previousBrightness);
-    C2D_SceneBegin(bottom);
+    CtrNative::ScreenBatch::Begin(bottom);
     DrawLowerArtwork(surfaceName, unsigned(255 * incoming));
     if (crossfading && !previousSurfaceName.empty())
         DrawLowerArtwork(previousSurfaceName, unsigned(255 * outgoing), previousBrightness);

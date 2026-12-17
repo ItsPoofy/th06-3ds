@@ -1,6 +1,7 @@
 #include "gameplay/ItemManager.hpp"
 #include <iterator>
 #ifdef __3DS__
+#include <touhou_ctr/Danmaku.hpp>
 #include "platform/3ds/system/Settings.hpp"
 #include "animation/CopyAnimation.hpp"
 #endif
@@ -37,65 +38,40 @@ void ItemManager::PrepareSprites()
 
 void ItemManager::SpawnItem(const ZunVec3 *position, ItemType itemType, i32 state)
 {
-    Item *item;
-    i32 idx;
-
-    // Bullet cancellation can request more items than the pool holds.
-    // A full circular scan would leave nextIndex unchanged.
-    if (itemCount == std::size(items) - 1)
+    // The final entry is reserved and never participates in allocation.
+    constexpr unsigned capacity = std::size(items) - 1;
+    if (itemCount == capacity)
         return;
-
-    item = &this->items[this->nextIndex];
-    for (idx = 0; idx < ARRAY_SIZE_SIGNED(this->items) - 1; idx++)
+    const unsigned slot = activeItems.Acquire<capacity>(nextIndex);
+    if (slot == capacity)
+        return;
+    Item *item = &items[slot];
+    item->isInUse = 1;
+    ++itemCount;
+    item->currentPosition = *position;
+    item->startPosition.x = 0.0f;
+    item->startPosition.y = -2.2f;
+    item->startPosition.z = 0.0f;
+    item->itemType = itemType;
+    item->state = state;
+    item->timer.InitializeForPopup();
+    if (state == 2)
     {
-        this->nextIndex++;
-        if (item->isInUse)
-        {
-            if (this->nextIndex >= ARRAY_SIZE_SIGNED(this->items) - 1)
-            {
-                this->nextIndex = 0;
-                item = &this->items[0];
-            }
-            else
-            {
-                item++;
-            }
-            continue;
-        }
-        if (this->nextIndex >= ARRAY_SIZE_SIGNED(this->items) - 1)
-        {
-            this->nextIndex = 0;
-        }
-        activeItems.Include(item - items);
-        item->isInUse = 1;
-        ++itemCount;
-        item->currentPosition = *position;
-        item->startPosition.x = 0.0f;
-        item->startPosition.y = -2.2f;
-        item->startPosition.z = 0.0f;
-        item->itemType = itemType;
-        item->state = state;
-        item->timer.InitializeForPopup();
-        if (state == 2)
-        {
-            // From 48.0f to 336.0f
-            item->targetPosition.x = g_Rng.GetRandomF32ZeroToOne() * 288.0f + 48.0f;
-            // From -64.0 to 128.0f
-            item->targetPosition.y = g_Rng.GetRandomF32ZeroToOne() * 192.0f - 64.0f;
-            item->targetPosition.z = 0.0;
-            item->startPosition = item->currentPosition;
-        }
-#ifdef __3DS__
-        if (unsigned(itemType) < std::size(pickupSprites) && pickupSprites[itemType].sprite)
-            CopyAnimation(item->sprite, pickupSprites[itemType]);
-        else
-#endif
-            g_AnmManager->SetAndExecuteScriptIdx(&item->sprite, ANM_SCRIPT_BULLET3_ITEMS_START + itemType);
-        item->sprite.color = COLOR_WHITE;
-        item->unk_142 = 1;
-        return;
+        // From 48.0f to 336.0f
+        item->targetPosition.x = g_Rng.GetRandomF32ZeroToOne() * 288.0f + 48.0f;
+        // From -64.0 to 128.0f
+        item->targetPosition.y = g_Rng.GetRandomF32ZeroToOne() * 192.0f - 64.0f;
+        item->targetPosition.z = 0.0;
+        item->startPosition = item->currentPosition;
     }
-    return;
+#ifdef __3DS__
+    if (unsigned(itemType) < std::size(pickupSprites) && pickupSprites[itemType].sprite)
+        CopyAnimation(item->sprite, pickupSprites[itemType]);
+    else
+#endif
+        g_AnmManager->SetAndExecuteScriptIdx(&item->sprite, ANM_SCRIPT_BULLET3_ITEMS_START + itemType);
+    item->sprite.color = COLOR_WHITE;
+    item->unk_142 = 1;
 }
 
 static const i32 g_PowerUpThresholds[11] = {8, 16, 32, 48, 64, 80, 96, 128, 999, 1, 0};
@@ -412,13 +388,13 @@ void ItemManager::OnDraw()
 #ifdef __3DS__
     // A bullet clear can create hundreds of identical pickups in one tick.
     // Flush at state changes so other items and offscreen arrows stay ordered.
-    const AnmVm *first = nullptr;
-    ZunVec3 positions[64];
-    unsigned count = 0;
-    const auto flush = [&] {
-        if (count)
-            g_AnmManager->DrawRepeatedSprite(first, positions, count);
-        count = 0;
+    TouhouCtr::OrderedSpriteRun<const AnmVm *, ZunVec3, 64> itemsRun;
+    const auto draw = [](const AnmVm *first, const ZunVec3 *positions, unsigned count) {
+        g_AnmManager->DrawRepeatedSprite(first, positions, count);
+    };
+    const auto compatible = [](const AnmVm *first, const AnmVm *vm) {
+        return vm->sprite == first->sprite && vm->flags.blendMode == first->flags.blendMode &&
+               vm->flags.zWriteDisable == first->flags.zWriteDisable && vm->flags.colorOp == first->flags.colorOp;
     };
     const bool buffered = !(g_Supervisor.cfg.opts & (1u << GCOS_DONT_USE_VERTEX_BUF));
     const auto &view = g_Supervisor.viewport;
@@ -463,22 +439,15 @@ void ItemManager::OnDraw()
             vm.scaleX == 1 && vm.scaleY == 1 && vm.pos.x >= view.x && vm.pos.x <= view.x + view.width &&
             vm.pos.y >= view.y && vm.pos.y <= view.y + view.height)
         {
-            if (count && (vm.sprite != first->sprite || vm.flags.blendMode != first->flags.blendMode ||
-                          vm.flags.zWriteDisable != first->flags.zWriteDisable || vm.flags.colorOp != first->flags.colorOp))
-                flush();
-            if (!count)
-                first = &vm;
-            positions[count++] = vm.pos;
-            if (count == std::size(positions))
-                flush();
+            itemsRun.Append(&vm, vm.pos, compatible, draw);
             continue;
         }
-        flush();
+        itemsRun.Flush(draw);
 #endif
         g_AnmManager->DrawNoRotation(&curItem->sprite);
     }
 #ifdef __3DS__
-    flush();
+    itemsRun.Flush(draw);
 #endif
     return;
 }

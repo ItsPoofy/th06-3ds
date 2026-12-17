@@ -5,17 +5,25 @@ from PIL import Image
 from render_ui_label import render_label, STYLES
 
 ROOT = Path(__file__).resolve().parents[1]
+# TouhouCtr::Log categories, in Diagnostics page order.
+LOG_CATEGORIES = ('Error', 'Startup', 'Lifecycle', 'Scene', 'Frame', 'GPU', 'Texture', 'Memory', 'Audio', 'Input',
+                  'Replay', 'Timing')
+LABELS = ('Diagnostics', 'Performance Log', 'Error', *(name + ' Log' for name in LOG_CATEGORIES))
+ROW, COLUMN = 40, 256
 
 
 def prepare(font, title01):
-    sheet = Image.new('RGBA', (512, 128))
+    rows = (len(LABELS) + 1) // 2
+    sheet = Image.new('RGBA', (512, 512))
+    assert rows * ROW <= sheet.height
     lines = ['#pragma once', '#include "ui_labels.hpp"', 'namespace CtrDiagnosticsAssets {',
              'inline constexpr CtrUiAssets::Label labels[]={']
-    for index, text in enumerate(('Diagnostics', 'Performance Log', 'Error')):
+    for index, text in enumerate(LABELS):
         tile, top, bottom = render_label(text, font, title01, **STYLES['option'])
-        y = index*40
-        sheet.paste(tile, (0, y))
-        lines.append(f'{{"{text}",0,{y},{tile.width},{tile.height},{top},{bottom},"diagnostics"}},')
+        x, y = index // rows * COLUMN, index % rows * ROW
+        assert tile.width <= COLUMN
+        sheet.paste(tile, (x, y))
+        lines.append(f'{{"{text}",{x},{y},{tile.width},{tile.height},{top},{bottom},"diagnostics"}},')
     lines += ['};', '}', '']
     sheet.save(ROOT/'tools/converter/resources/diagnostics-font.png')
     (ROOT/'assets/ui-font/diagnostics_labels.hpp').write_text('\n'.join(lines), encoding='utf-8')

@@ -1,3 +1,4 @@
+#include <touhou_ctr/Danmaku.hpp>
 #include "animation/AnmManager.hpp"
 #include <array>
 #include "practice/Retry.hpp"
@@ -17,6 +18,7 @@
 #include "platform/3ds/menu/Presentation.hpp"
 #include "platform/3ds/system/Settings.hpp"
 #include "platform/3ds/rendering/SpriteTransform.hpp"
+#include <touhou_ctr/Profiler.hpp>
 #include "platform/3ds/gameplay/GameplayLayout.hpp"
 namespace
 {
@@ -654,6 +656,9 @@ ZunResult AnmManager::LoadAnm(i32 anmIdx, const char *path, i32 spriteIdxOffset)
         if (texture)
             CtrGraphics::PadBulletAtlas(*texture, *anm, sprites + spriteIdxOffset, reuse);
     }
+    if (anmIdx == ANM_FILE_ASCII || anmIdx == ANM_FILE_STAGEBG || anmIdx == ANM_FILE_PLAYER ||
+        anmIdx == ANM_FILE_BULLET3 || anmIdx == ANM_FILE_BULLET4)
+        static_cast<CtrRenderer *>(g_GfxBackend)->RequestTexturePromotion();
 #endif
 
     for (index = 0; index < anm->numScripts; index++, curSpriteOffset += 2)
@@ -999,15 +1004,7 @@ ZunResult DrawSizedText(AnmManager *manager, const AnmVm *source, ZunResult (Anm
 template <class Point>
 static inline bool OutsideViewport(const Point &a, const Point &b, const Point &c, const Point &d)
 {
-    const auto &viewport = g_Supervisor.viewport;
-    const float right = viewport.x + viewport.width;
-    const float bottom = viewport.y + viewport.height;
-    // Most quads have their first corner on screen. Only inspect the
-    // remaining corners along a plane that could reject the whole quad.
-    return (a.x < viewport.x && b.x < viewport.x && c.x < viewport.x && d.x < viewport.x) ||
-           (a.y < viewport.y && b.y < viewport.y && c.y < viewport.y && d.y < viewport.y) ||
-           (a.x > right && b.x > right && c.x > right && d.x > right) ||
-           (a.y > bottom && b.y > bottom && c.y > bottom && d.y > bottom);
+    return TouhouCtr::OutsideViewport(g_Supervisor.viewport, a, b, c, d);
 }
 
 ZunResult AnmManager::DrawUnroundedQuad(const AnmVm *vm)
@@ -1385,64 +1382,34 @@ void AnmManager::DrawRepeatedSprite(const AnmVm *vm, const ZunVec3 *positions, u
     const float halfWidth = vm->sprite->widthPx * vm->scaleX * 0.5f;
     const float halfHeight = vm->sprite->heightPx * vm->scaleY * 0.5f;
     const u32 color = CtrGraphics::SpriteColor(vm->color);
-    auto *quad = ReserveSpriteQuads(count);
-    const auto grid = DrawGrid();
-    for (unsigned i = 0; i < count; ++i)
-    {
-        // Keep the visible prefix if the arena fills during this run.
-        auto *out = quad ? quad + 4 * i : ReserveSpriteQuads(1);
-        if (!out)
-            break;
-        const auto &pos = positions[i];
-        float left, right, top, bottom;
-        if (!grid.Unit())
-        {
-            grid.Span(pos.x - halfWidth, halfWidth * 2, left, right);
-            grid.Span(pos.y - halfHeight, halfHeight * 2, top, bottom);
-        }
-        else if (pos.x >= std::abs(halfWidth) && pos.y >= std::abs(halfHeight))
-        {
-            CtrSpriteTransform::RoundPositiveEdges(pos, halfWidth, halfHeight, left, right, top, bottom);
-        }
-        else
-        {
-            left = RoundPixel(pos.x - halfWidth);
-            right = RoundPixel(pos.x + halfWidth);
-            top = RoundPixel(pos.y - halfHeight);
-            bottom = RoundPixel(pos.y + halfHeight);
-        }
-        CtrGraphics::WriteRectangle(out, left, right, top, bottom, pos.z, g_PrimitivesToDrawVertexBuf[0].textureUV,
-                                    g_PrimitivesToDrawVertexBuf[3].textureUV, color);
-    }
+    TouhouCtr::Profiler::SectionScope timing(TouhouCtr::Profiler::FrameSection::Geometry);
+    TouhouCtr::WriteRepeatedSprites(positions, count, halfWidth, halfHeight, DrawGrid(),
+                                    g_PrimitivesToDrawVertexBuf[0].textureUV,
+                                    g_PrimitivesToDrawVertexBuf[3].textureUV, color,
+                                    [this](unsigned n) { return ReserveSpriteQuads(n); });
 }
 
 void AnmManager::DrawRotatedRun(const RotatedBullet *bullets, unsigned count)
 {
     PrepareOrthographic(bullets->vm);
-    auto *vertices = ReserveSpriteQuads(count);
-    const u32 color = CtrGraphics::SpriteColor(dirtytTextureFactor);
-    const auto grid = DrawGrid();
-    for (unsigned i = 0; i < count; ++i)
-    {
-        const auto *vm = bullets[i].vm;
-        // Variants on one atlas can change UVs without changing draw state.
-        if (currentSprite != vm->sprite)
-        {
-            currentSprite = vm->sprite;
-            UpdateSpriteUV(vm);
-        }
-        auto *out = vertices ? vertices + 4 * i : ReserveSpriteQuads(1);
-        if (!out)
-            continue;
-        auto &shape = *bullets[i].shape;
-        shape.Update(vm->rotation.z, vm->sprite->widthPx * vm->scaleX, vm->sprite->heightPx * vm->scaleY);
-        const ZunVec2 center(grid.Point(vm->pos.x), grid.Point(vm->pos.y));
-        for (unsigned corner = 0; corner < 4; ++corner)
-        {
-            const auto point = shape.corners[corner] + center;
-            out[corner] = {{point.x, point.y, vm->pos.z}, g_PrimitivesToDrawVertexBuf[corner].textureUV, color};
-        }
-    }
+    TouhouCtr::Profiler::SectionScope timing(TouhouCtr::Profiler::FrameSection::Geometry);
+    TouhouCtr::WriteRotatedSprites<ZunVec2>(
+        bullets, count, DrawGrid(), CtrGraphics::SpriteColor(dirtytTextureFactor),
+        [this](unsigned n) { return ReserveSpriteQuads(n); },
+        [this](const RotatedBullet &bullet) {
+            const auto *vm = bullet.vm;
+            if (currentSprite != vm->sprite)
+            {
+                currentSprite = vm->sprite;
+                UpdateSpriteUV(vm);
+            }
+            return g_PrimitivesToDrawVertexBuf;
+        },
+        [](const RotatedBullet &bullet, auto &shape) -> const ZunVec3 & {
+            const auto *vm = bullet.vm;
+            shape.Update(vm->rotation.z, vm->sprite->widthPx * vm->scaleX, vm->sprite->heightPx * vm->scaleY);
+            return vm->pos;
+        });
 }
 
 void AnmManager::DrawRotatedBullet(const AnmVm *vm, CtrSpriteTransform::BulletShape &shape)
@@ -1653,13 +1620,8 @@ void AnmManager::DrawEffectRun(const AnmVm *const *effects, unsigned count)
 {
     SetProjectionMode(PROJECTION_MODE_PERSPECTIVE);
     PreparePerspective(effects[0], true);
-    auto *vertices = ReserveSpriteQuads(count);
-    for (unsigned i = 0; i < count; ++i)
-    {
+    const auto emit = [&](unsigned i, BatchedVertex *quad) {
         const auto *vm = effects[i];
-        auto *quad = vertices ? vertices + i * 4 : ReserveSpriteQuads(1);
-        if (!quad)
-            break;
         const auto start = vm->sprite->uvStart + vm->uvScrollPos;
         const auto end = vm->sprite->uvEnd + vm->uvScrollPos;
         const auto &halfSize = vertexBufferContents[3].position;
@@ -1674,7 +1636,7 @@ void AnmManager::DrawEffectRun(const AnmVm *const *effects, unsigned count)
             {
                 CtrGraphics::WriteRectangle(quad, vm->pos.x - x, vm->pos.x + x, -vm->pos.y - y, -vm->pos.y + y,
                                             vm->pos.z, start, end, color);
-                continue;
+                return;
             }
         }
         ZunMatrix world;
@@ -1689,7 +1651,8 @@ void AnmManager::DrawEffectRun(const AnmVm *const *effects, unsigned count)
         quad[3].textureUV = end;
         for (unsigned corner = 0; corner < 4; ++corner)
             quad[corner].diffuse = color;
-    }
+    };
+    TouhouCtr::SubmitDanmaku(count, [this](unsigned n) { return ReserveSpriteQuads(n); }, emit);
     // Later orthographic draws may reuse the final particle's cached UVs.
     currentSprite = effects[count - 1]->sprite;
     UpdateSpriteUV(effects[count - 1]);
@@ -1951,7 +1914,6 @@ i32 AnmManager::ExecuteScript(AnmVm *vm)
 {
     const AnmRawInstr *curInstr;
     const AnmRawInstr *nextInstr;
-    f32 local_3c;
 
     if (vm->currentInstruction == NULL)
     {
@@ -2158,6 +2120,13 @@ i32 AnmManager::ExecuteScript(AnmVm *vm)
     }
 
 stop:
+    AdvanceChannels(vm);
+    return 0;
+}
+
+void AnmManager::AdvanceChannels(AnmVm *vm)
+{
+    f32 local_3c;
     if (!AllZero(vm->angleVel.x, vm->angleVel.y))
     {
         if (vm->angleVel.x != 0.0f)
@@ -2266,7 +2235,6 @@ stop:
         vm->posInterpTime.Tick();
     }
     vm->currentTimeInScript.Tick();
-    return 0;
 }
 
 #undef AnmI32Arg
@@ -2398,7 +2366,22 @@ ZunResult AnmManager::LoadSurface(i32 surfaceIdx, const char *path)
     CtrPresentation::LoadSurface(surfaceIdx, path);
     if (CtrPresentation::ReplacesSurface(surfaceIdx))
     {
-        // Full background copies use prepared artwork. Cropped copies need source pixels.
+        // These menus only copy the full screen. Keep the dimensions for the
+        // copy call without decoding a second background behind the artwork.
+        for (const char *image : {"data/title/title00.jpg", "data/title/select00.jpg", "data/result/result.jpg"})
+        {
+            if (std::strcmp(path, image) != 0)
+                continue;
+            surfaces[surfaceIdx] = SDL_CreateRGBSurfaceWithFormatFrom(
+                nullptr, GAME_WINDOW_WIDTH, GAME_WINDOW_HEIGHT, 24, GAME_WINDOW_WIDTH * 3, SDL_PIXELFORMAT_RGB24);
+            if (surfaces[surfaceIdx])
+            {
+                deferredMenuImages[surfaceIdx] = image;
+                return ZUN_SUCCESS;
+            }
+            break;
+        }
+        // Scrolling endings need the original pixels for cropped copies.
         surfaces[surfaceIdx] = LoadToSurfaceWithFormat(path, SDL_PIXELFORMAT_RGB24);
         return surfaces[surfaceIdx] ? ZUN_SUCCESS : ZUN_ERROR;
     }
@@ -2436,6 +2419,7 @@ void AnmManager::ReleaseSurface(i32 surfaceIdx)
 void AnmManager::FreeSurface(i32 surfaceIdx)
 {
 #ifdef __3DS__
+    deferredMenuImages[surfaceIdx] = nullptr;
     if (surfaceTextures[surfaceIdx])
     {
         g_GfxBackend->DeleteTexture(surfaceTextures[surfaceIdx]);
@@ -2480,6 +2464,16 @@ void AnmManager::CopySurfaceRectToBackBuffer(i32 surfaceIdx, i32 dstX, i32 dstY,
         g_GfxBackend->SetClearColor(0, 0, 0, 0);
         g_GfxBackend->Clear(CLEAR_COLOR_BUFFER);
         return;
+    }
+    // A crop or a discarded replacement needs real pixels before upload.
+    if (const char *image = deferredMenuImages[surfaceIdx])
+    {
+        SDL_Surface *decoded = LoadToSurfaceWithFormat(image, SDL_PIXELFORMAT_RGB24);
+        if (!decoded)
+            return;
+        SDL_FreeSurface(srcSurface);
+        surfaces[surfaceIdx] = srcSurface = decoded;
+        deferredMenuImages[surfaceIdx] = nullptr;
     }
 #endif
     ApplySurfaceToColorBuffer(srcSurface, (SDL_Rect){.x = rectLeft, .y = rectTop, .w = rectWidth, .h = rectHeight},

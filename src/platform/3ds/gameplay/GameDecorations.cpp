@@ -6,7 +6,7 @@
 #include "platform/3ds/gameplay/ClassicBossHud.hpp"
 #include "platform/3ds/system/Settings.hpp"
 #include "platform/3ds/gameplay/FocusEffect.hpp"
-#include "platform/3ds/rendering/PortraitBlend.hpp"
+#include <touhou_ctr/PortraitBlend.hpp>
 #include "platform/3ds/rendering/NativeImage.hpp"
 #include "platform/3ds/gameplay/GameplayLayout.hpp"
 #include "platform/3ds/menu/SelectionArt.hpp"
@@ -25,8 +25,8 @@ int current = 0, playerFace = 0, fade = 0, stage = 0, playerCharacter = -1;
 int bombFace = -1, bossSpellFace = -1;
 int bossIdentity = -1;
 int dialogueSpeaker = -1;
-CtrPortraitBlend<6> playerBlend;
-CtrPortraitBlend<4> bossBlend;
+TouhouCtr::PortraitBlend<6> playerBlend;
+TouhouCtr::PortraitBlend<4> bossBlend;
 bool dialogue = false, mainBossSeen = false, miniboss = false;
 bool releasingDialogue = false;
 constexpr unsigned battleOpacity = 144;
@@ -87,9 +87,9 @@ void Name(int index, bool right, unsigned alpha, float slide = 0)
     // Overlay the translucent front.anm gradient on the lower portrait.
     const float height = NameCardHeight(index), y = 240 - height;
     CtrSelectionArt::DrawStretched(right ? "name-bar" : "player-name-bar", x, y, width, height,
-                                   C2D_Color32(255, 255, 255, alpha));
+                                   TouhouCtr::Rgba(255, 255, 255, alpha));
     const float textY = HasTitle(index) ? y : 204.f;
-    CtrSelectionArt::Draw(name, x + width * .5f, textY, C2D_Color32(255, 255, 255, alpha), true);
+    CtrSelectionArt::Draw(name, x + width * .5f, textY, TouhouCtr::Rgba(255, 255, 255, alpha), true);
 }
 void Counters(bool right, int lives, int bombs, unsigned alpha = 255)
 {
@@ -105,13 +105,13 @@ void Counters(bool right, int lives, int bombs, unsigned alpha = 255)
     float x = left + (CtrLayout::Left() - width) * .5f;
     for (int i = 0; i < 2; i++)
     {
-        CtrSelectionArt::Draw(i == 0 ? "hud-life-star" : "hud-bomb-star", x, y, C2D_Color32(255, 255, 255, alpha));
+        CtrSelectionArt::Draw(i == 0 ? "hud-life-star" : "hud-bomb-star", x, y, TouhouCtr::Rgba(255, 255, 255, alpha));
         x += 18;
         for (const char *digit = values[i]; *digit; digit++, x += 14)
         {
             char label[24];
             snprintf(label, sizeof(label), "hud-digit%c", *digit);
-            CtrSelectionArt::Draw(label, x, y, C2D_Color32(255, 255, 255, alpha));
+            CtrSelectionArt::Draw(label, x, y, TouhouCtr::Rgba(255, 255, 255, alpha));
         }
         x += 4;
     }
@@ -137,7 +137,7 @@ void Portrait(int index, bool right, unsigned alpha)
     // Keep sidebar portraits fixed during dialogue animations.
     const float sideLeft = right ? 400 - CtrLayout::Left() : 0;
     const float x = sideLeft + (CtrLayout::Left() - w) * .5f, y = 240 - h;
-    CtrNative::DrawImage({gpu, &sub}, x, y, C2D_Color32(255, 255, 255, alpha), scale, scale);
+    CtrNative::DrawImage({gpu, &sub}, x, y, TouhouCtr::Rgba(255, 255, 255, alpha), scale, scale);
 }
 
 }
@@ -288,9 +288,8 @@ void CtrDecorations::UpdateBoss(bool present, int portrait)
         bossBlend.Select(expression);
     bossBlend.Tick();
 }
-void CtrDecorations::DrawPortrait(C3D_RenderTarget *top)
+void CtrDecorations::DrawPortrait()
 {
-    C2D_SceneBegin(top);
     {
         const unsigned alpha = faceOpacity[0];
         for (int i = 0; i < 6; i++)

@@ -1,3 +1,4 @@
+#include "platform/3ds/rendering/NativeImage.hpp"
 #include "platform/3ds/menu/MenuInput.hpp"
 #include "platform/3ds/menu/PracticeMenu.hpp"
 #include "platform/3ds/menu/PracticeSelection.hpp"
@@ -543,8 +544,8 @@ void Text(const std::string &value, float x, float y, float height, unsigned col
 unsigned RowColor(bool selected, bool enabled, unsigned alpha)
 {
     if (!enabled)
-        return C2D_Color32(125, 125, 125, alpha * 128 / 255);
-    return selected ? C2D_Color32(255, 255, 128, alpha) : C2D_Color32(255, 255, 255, alpha * 128 / 255);
+        return TouhouCtr::Rgba(125, 125, 125, alpha * 128 / 255);
+    return selected ? TouhouCtr::Rgba(255, 255, 128, alpha) : TouhouCtr::Rgba(255, 255, 255, alpha * 128 / 255);
 }
 float RowTop(int index, int first, int count, bool centeredLast)
 {
@@ -557,9 +558,9 @@ void DrawPanel(const Panel &p, float slide, float opacity)
     const auto alpha = unsigned(opacity * CtrPresentation::SceneOpacity());
     if (!alpha)
         return;
-    Text(p.heading, 160 + slide, HeadingY, TextHeight, C2D_Color32(255, 255, 255, alpha), 300, true);
-    const unsigned divider = C2D_Color32(94, 51, 45, alpha);
-    C2D_DrawLine(28 + slide, DividerY, divider, 292 + slide, DividerY, divider, 1, 0);
+    Text(p.heading, 160 + slide, HeadingY, TextHeight, TouhouCtr::Rgba(255, 255, 255, alpha), 300, true);
+    const unsigned divider = TouhouCtr::Rgba(94, 51, 45, alpha);
+    CtrNative::ScreenBatch::Solid(28 + slide, (DividerY) - .5f, 0, 264, 1, divider);
     const int count = p.rows.size();
     const float spacing = RowSpacing;
     for (int i = p.first; i < std::min(count, p.first + VisibleRows + 1); i++)
@@ -573,7 +574,7 @@ void DrawPanel(const Panel &p, float slide, float opacity)
         if (p.centeredLast && i == count - 1)
         {
             const float top = RowsTop + std::min(count - 1, VisibleRows) * spacing + 6;
-            C2D_DrawLine(28 + slide, top - 4, divider, 292 + slide, top - 4, divider, 1, 0);
+            CtrNative::ScreenBatch::Solid(28 + slide, (top - 4) - .5f, 0, 264, 1, divider);
             Text(row.label, 160 + slide, top - (selected ? 1 : 0), TextHeight, color, 280, true);
             continue;
         }
@@ -593,7 +594,7 @@ void DrawModeCards(float slide, unsigned alpha, int selected)
         const bool highlight = i == selected;
         const float y = CardTop + CardStep * i;
         CtrSelectionArt::Draw("difficulty-card", 20 + slide, y,
-                              C2D_Color32(highlight ? 255 : 140, highlight ? 255 : 140, highlight ? 255 : 140, alpha));
+                              TouhouCtr::Rgba(highlight ? 255 : 140, highlight ? 255 : 140, highlight ? 255 : 140, alpha));
         CtrMenuTypeface::DrawMode(i, 160 + slide, y + 23, (highlight ? 255 : 190) * alpha / 255, ModeFontSize);
     }
 }
@@ -818,8 +819,8 @@ void DrawSummary(float slide, unsigned a)
     const auto &s = Current();
     char stage[16];
     std::snprintf(stage, sizeof(stage), "Stage %d", s.stage);
-    Text(stage, x, 64, TextHeight, C2D_Color32(255, 255, 255, a), 220, true);
-    Text(TargetText(s.target), x, 100, TextHeight, C2D_Color32(255, 255, 255, a), 220, true);
+    Text(stage, x, 64, TextHeight, TouhouCtr::Rgba(255, 255, 255, a), 220, true);
+    Text(TargetText(s.target), x, 100, TextHeight, TouhouCtr::Rgba(255, 255, 255, a), 220, true);
     std::string detail;
     if (s.target == Practice::Target::Portion)
         detail = PortionName(s.portion);
@@ -840,11 +841,11 @@ void DrawSummary(float slide, unsigned a)
         {
             const auto &record = g_GameManager.catk[entry->spell];
             Text(Tr("History ", "履歴 ") + Number(record.numSuccess) + "/" + Number(record.numAttempts), x, 152,
-                 TextHeight, C2D_Color32(255, 255, 255, a), 220, true);
+                 TextHeight, TouhouCtr::Rgba(255, 255, 255, a), 220, true);
         }
     }
     if (!detail.empty())
-        CtrMenuTypeface::Draw(detail.c_str(), x, 126, TextHeight, C2D_Color32(255, 255, 128, a), 228, true, true);
+        CtrMenuTypeface::Draw(detail.c_str(), x, 126, TextHeight, TouhouCtr::Rgba(255, 255, 128, a), 228, true, true);
 }
 } // namespace
 void CtrPracticeMenu::DrawTop()

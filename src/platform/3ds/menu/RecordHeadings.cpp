@@ -75,7 +75,7 @@ void CtrRecordHeadings::DrawCaption(Id id, float x, float y, bool active, float 
 void CtrRecordHeadings::DrawCaptionAtInk(Id id, float x, float y, bool active, float opacity)
 {
     const unsigned tint = active ? CtrMenuCaption::Active : CtrMenuCaption::Idle;
-    DrawText(id, x, y, C2D_Color32(tint >> 16, tint >> 8, tint, unsigned(255 * opacity)));
+    DrawText(id, x, y, TouhouCtr::Rgba(tint >> 16, tint >> 8, tint, unsigned(255 * opacity)));
 }
 void CtrRecordHeadings::DrawText(Id id, float x, float y, unsigned color, bool centered)
 {

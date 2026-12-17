@@ -201,31 +201,9 @@ i32 EffectManager::EffectCallbackAttractSlow(Effect *effect)
 
 Effect *EffectManager::SpawnParticles(i32 effectIdx, const ZunVec3 *pos, i32 count, ZunColor color)
 {
-    i32 idx;
-    Effect *effect;
-
-    effect = &this->effects[this->nextIndex];
-    for (idx = 0; idx < ARRAY_SIZE_SIGNED(this->effects) - 1; idx++)
-    {
-        this->nextIndex++;
-        if (this->nextIndex >= ARRAY_SIZE_SIGNED(this->effects) - 1)
-        {
-            this->nextIndex = 0;
-        }
-        if (effect->inUseFlag)
-        {
-            if (this->nextIndex == 0)
-            {
-                effect = &this->effects[0];
-            }
-            else
-            {
-                effect++;
-            }
-            continue;
-        }
-
-        occupied.Include(effect - effects);
+    constexpr unsigned capacity = std::size(effects) - 1;
+    const unsigned result = occupied.SpawnBurst<capacity>(nextIndex, count, [&](unsigned index) {
+        auto *effect = &effects[index];
         effect->inUseFlag = 1;
 #ifdef __3DS__
         ++effect->spawnGeneration;
@@ -240,22 +218,8 @@ Effect *EffectManager::SpawnParticles(i32 effectIdx, const ZunVec3 *pos, i32 cou
         effect->timer.InitializeForPopup();
         effect->unk_17a = 0;
         effect->unk_17b = 0;
-        count--;
-
-        if (count == 0)
-            break;
-
-        if (this->nextIndex == 0)
-        {
-            effect = &this->effects[0];
-        }
-        else
-        {
-            effect++;
-        }
-    }
-
-    return idx >= ARRAY_SIZE_SIGNED(this->effects) - 1 ? &this->effects[512] : effect;
+    });
+    return &effects[result];
 }
 
 ChainCallbackResult EffectManager::OnUpdate(EffectManager *mgr)
@@ -276,7 +240,7 @@ ChainCallbackResult EffectManager::OnUpdate(EffectManager *mgr)
             effect->inUseFlag = 0;
         }
 
-        if (g_AnmManager->ExecuteScript(&effect->vm) != 0)
+        if (g_AnmManager->TickParticle(&effect->vm) != 0)
         {
             effect->inUseFlag = 0;
         }

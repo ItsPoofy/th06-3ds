@@ -1,5 +1,5 @@
 #pragma once
-#include <citro2d.h>
+#include <touhou_ctr/ScreenTypes.hpp>
 // Transparent native-sized layer for the engine's difficulty UI.
 class CtrMenuLayer
 {

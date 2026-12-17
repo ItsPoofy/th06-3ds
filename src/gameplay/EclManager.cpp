@@ -1,4 +1,5 @@
 #ifdef __3DS__
+#include <touhou_ctr/Log.hpp>
 #include "platform/3ds/system/Runtime.hpp"
 #include <3ds.h> // TEMP TIMING
 #endif
@@ -49,7 +50,7 @@ static const ExInsn g_EclExInsn[17] = {
 ZunResult EclManager::Load(const char *eclPath)
 {
 #ifdef __3DS__
-    CtrRuntime::LoadingCheckpoint("enemy script loading", g_GameManager.currentStage);
+    TouhouCtr::Log::Memory("stage %d: enemy script loading", g_GameManager.currentStage);
 #endif
 
     i32 idx;
@@ -113,7 +114,7 @@ ZunResult EclManager::Load(const char *eclPath)
     }
 #endif
 #ifdef __3DS__
-    CtrRuntime::LoadingCheckpoint("enemy script ready", g_GameManager.currentStage);
+    TouhouCtr::Log::Memory("stage %d: enemy script ready", g_GameManager.currentStage);
 #endif
     return ZUN_SUCCESS;
 }
@@ -840,7 +841,7 @@ ZunResult EclManager::RunEcl(Enemy *enemy)
                                   double(tempGui - tempCounters) * 1000.0 / SYSCLOCK_ARM11,
                                   double(tempPoints - tempBefore) * 1000.0 / SYSCLOCK_ARM11,
                                   double(tempEnd - tempPoints) * 1000.0 / SYSCLOCK_ARM11);
-                    CtrRuntime::Log(line);
+                    TouhouCtr::Log::Timing("%s", line);
                 }
                 enemy->bulletRankSpeedLow = -0.5f;
                 enemy->bulletRankSpeedHigh = 0.5f;
@@ -852,7 +853,7 @@ ZunResult EclManager::RunEcl(Enemy *enemy)
 #ifdef __3DS__
                 if (Practice::Current().Custom() && Practice::Current().running && !setup &&
                     !g_GameManager.isInReplay && !Practice::Th06Progress::RevealSpell(g_EnemyManager.spellcardInfo.idx))
-                    CtrRuntime::Log("Unable to save custom practice spell discovery");
+                    TouhouCtr::Log::Error("Unable to save custom practice spell discovery");
 #endif
                 csum = 0;
                 if (!g_GameManager.isInReplay

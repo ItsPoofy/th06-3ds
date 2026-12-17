@@ -19,8 +19,7 @@ add_executable(th06 ${CORE_SOURCES}
     src/platform/3ds/rendering/TextureFormat.cpp
     src/platform/3ds/rendering/SceneComposition.cpp
     src/platform/3ds/rendering/MenuLayer.cpp
-    src/platform/3ds/diagnostics/LogWriter.cpp
-    src/platform/3ds/diagnostics/Performance.cpp
+    src/platform/3ds/diagnostics/Diagnostics.cpp
     src/platform/3ds/menu/MusicControls.cpp
     src/platform/3ds/menu/MusicDescription.cpp
     src/platform/3ds/menu/RecordsFlow.cpp
@@ -89,11 +88,19 @@ target_include_directories(th06 PRIVATE src "$ENV{DEVKITPRO}/portlibs/3ds/includ
 target_compile_options(th06 PRIVATE -O3 -ffunction-sections -fdata-sections -fno-strict-aliasing)
 target_link_options(th06 PRIVATE -Wl,--gc-sections -Wl,-Map,th06.map)
 target_link_libraries(th06 PRIVATE SDL2::SDL2main SDL2_image::SDL2_image-static
-    SDL2_ttf::SDL2_ttf-static SDL2::SDL2-static citro2d citro3d freetype png bz2 z ctru m)
+    SDL2_ttf::SDL2_ttf-static SDL2::SDL2-static citro3d freetype png bz2 z ctru m)
 # Prismriver
-add_subdirectory(external/Prismriver)
+set(PRISMRIVER_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/Prismriver" CACHE PATH
+    "Prismriver source tree (may be shared across ports)")
+add_subdirectory("${PRISMRIVER_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/external/Prismriver")
 set(BUNBUNMARU_EMBEDDED "${TH06_EMBED_ASSETS}")
 add_subdirectory(external/Bunbunmaru)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/updates.json")
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/updates.json" update_manifest)
+string(JSON menu_version GET "${update_manifest}" version)
+string(REGEX REPLACE "[.]0$" "" menu_version "${menu_version}")
+set_property(SOURCE src/platform/3ds/menu/Presentation.cpp APPEND PROPERTY
+    COMPILE_DEFINITIONS TH06_MENU_VERSION="${menu_version}")
 target_link_libraries(th06 PRIVATE bunbunmaru)
 # Sprite colors are swizzled on the CPU (CtrGraphics::SpriteColor).
 touhou_ctr_add_sprite_shader(th06 COLOR rgba)

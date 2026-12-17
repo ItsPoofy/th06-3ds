@@ -1,4 +1,5 @@
 #include "platform/3ds/menu/MenuSlots.hpp"
+#include <touhou_ctr/Log.hpp>
 #include "menu/MainMenu.hpp"
 #include "menu/MenuSupport.hpp"
 #include "core/GameErrorContext.hpp"
@@ -143,8 +144,10 @@ ZunResult MainMenu::BeginStartup()
     ZunVec3 vector3Ptr;
     int i;
 
+    TouhouCtr::Log::Startup("Loading title animation");
     if (LoadTitleAnm(this) != ZUN_SUCCESS)
     {
+        TouhouCtr::Log::Error("Title animation load failed");
         g_Supervisor.curState = SUPERVISOR_STATE_EXITSUCCESS;
         return ZUN_ERROR;
     }
@@ -155,6 +158,7 @@ ZunResult MainMenu::BeginStartup()
         if (elapsed < titleMusicDelayMs)
             SDL_Delay(titleMusicDelayMs - elapsed);
         g_Supervisor.startupTimeBeforeMenuMusic = 0;
+        TouhouCtr::Log::Startup("Starting title music");
         g_Supervisor.PlayAudio("bgm/th06_01.mid");
     }
     for (i = 0; i < ARRAY_SIZE_SIGNED(this->vm); i++)
@@ -176,7 +180,7 @@ ZunResult MainMenu::BeginStartup()
     }
     this->gameState = STATE_PRE_INPUT;
 #ifdef __3DS__
-    CtrRuntime::Log("Title menu ready");
+    TouhouCtr::Log::Startup("Title menu ready");
     if (Practice::RunTransition::ExitPresented())
         Practice::RunTransition::BeginEntry();
     CtrGameLoop::ResetClock();

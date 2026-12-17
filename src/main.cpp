@@ -3,7 +3,7 @@
 #include <cstdio>
 #ifdef __3DS__
 #include "platform/3ds/system/Runtime.hpp"
-#include "platform/3ds/diagnostics/Performance.hpp"
+#include "platform/3ds/diagnostics/Diagnostics.hpp"
 #include "platform/3ds/system/GameLoop.hpp"
 #include "platform/3ds/rendering/CtrRenderer.hpp"
 #endif
@@ -155,12 +155,12 @@ restart:
 stop:
 #ifdef __3DS__
     if (renderResult != 2)
-        CtrPerformance::Shutdown();
+        TouhouCtr::Profiler::Shutdown();
     // Finish GPU reads before chain teardown releases assets or uploads text.
-    CtrRuntime::Log("Shutdown: draining graphics");
+    TouhouCtr::Log::Startup("Shutdown: draining graphics");
     if (g_GfxBackend)
         static_cast<CtrRenderer *>(g_GfxBackend)->PrepareForExit();
-    CtrRuntime::Log("Shutdown: releasing game");
+    TouhouCtr::Log::Startup("Shutdown: releasing game");
 #endif
     g_Chain.Release();
     g_SoundPlayer.Release();
@@ -194,7 +194,7 @@ stop:
     SDL_ShowCursor(SDL_ENABLE);
     g_GameErrorContext.Flush();
 #ifdef __3DS__
-    CtrRuntime::Log("Shutdown complete");
+    TouhouCtr::Log::Startup("Shutdown complete");
 #endif
     return 0;
 }

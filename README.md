@@ -78,6 +78,8 @@ Report problems in [Issues](https://github.com/ItsPoofy/th06-3ds/issues). Includ
 
 ## Building from source
 
+Touhou 6 uses [Prismriver](https://github.com/ItsPoofy/Prismriver), the 3DS game engine shared with Touhou 7, for bullet updates, stage rendering, menus and HUDs.
+
 See the [build instructions](docs/build.md) for the game and asset converter.
 
 ## Credits

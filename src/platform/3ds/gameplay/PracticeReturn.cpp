@@ -98,27 +98,29 @@ void CtrPracticeReturn::Draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
     const unsigned opacity = unsigned(255 * TextOpacity());
     const int language = CtrSettings::English() ? 0 : 1;
     const int action = AutomaticAction() == Action::Retry ? 1 : 0;
-    C2D_ViewReset();
-    C2D_SceneBegin(top);
+    CtrNative::ScreenBatch::Translate();
+    using ScreenBatch = TouhouCtr::ScreenBatch<CtrGraphics::SpriteVertex, false>;
+    CtrNative::ScreenBatch::Begin(top);
     const float left = CtrLayout::Left(), width = 384 * CtrLayout::Scale();
     const float visibleTop = std::max(0.f, CtrLayout::Offset());
     const float centerY = (visibleTop + 240) * .5f;
-    C2D_DrawRectSolid(left, centerY - 24, 0, width, 48, C2D_Color32(0, 0, 0, unsigned(150 * TextOpacity())));
+    ScreenBatch::Solid(left, centerY - 24, 0, width, 48, TouhouCtr::Rgba(0, 0, 0, unsigned(150 * TextOpacity())));
     Label((language * 2 + action) * CountdownSeconds + SecondsRemaining() - 1, 200, centerY, width - 16,
-          C2D_Color32(255, 255, 255, opacity));
-    C2D_SceneBegin(bottom);
-    C2D_DrawRectSolid(0, 0, 0, 320, 240, C2D_Color32(0, 0, 0, unsigned(217 * TextOpacity())));
+          TouhouCtr::Rgba(255, 255, 255, opacity));
+    CtrNative::ScreenBatch::Flush();
+    CtrNative::ScreenBatch::Begin(bottom);
+    ScreenBatch::Solid(0, 0, 0, 320, 240, TouhouCtr::Rgba(0, 0, 0, unsigned(217 * TextOpacity())));
     for (int row = 0; row < 3; row++)
     {
         const bool selected = row == cursor;
         const unsigned color =
-            selected ? C2D_Color32(255, 255, 128, opacity) : C2D_Color32(255, 255, 255, opacity * 3 / 4);
+            selected ? TouhouCtr::Rgba(255, 255, 128, opacity) : TouhouCtr::Rgba(255, 255, 255, opacity * 3 / 4);
         Label(CtrPracticeReturnAssets::ChoiceStart + language * 3 + row, 160, RowTop + (row + .5f) * RowSpacing, 280,
               color);
         if (selected)
         {
             const float y = RowTop + (row + .5f) * RowSpacing;
-            C2D_DrawTriangle(16, y - 5, color, 24, y, color, 16, y + 5, color, 0);
+            ScreenBatch::Triangle(16, y - 5, 24, y, 16, y + 5, color);
         }
     }
 }
@@ -129,12 +131,14 @@ void CtrPracticeReturn::DrawTransition(C3D_RenderTarget *top, C3D_RenderTarget *
     const float transition = Practice::RunTransition::Opacity();
     if (transition > 0)
     {
-        const auto fade = C2D_Color32(0, 0, 0, unsigned(255 * transition));
-        C2D_ViewReset();
-        C2D_SceneBegin(bottom);
-        C2D_DrawRectSolid(0, 0, 0, 320, 240, fade);
-        C2D_SceneBegin(top);
-        C2D_DrawRectSolid(0, 0, 0, 400, 240, fade);
+        const auto fade = TouhouCtr::Rgba(0, 0, 0, unsigned(255 * transition));
+        CtrNative::ScreenBatch::Translate();
+        CtrNative::ScreenBatch::Begin(bottom);
+        using ScreenBatch = TouhouCtr::ScreenBatch<CtrGraphics::SpriteVertex, false>;
+        ScreenBatch::Solid(0, 0, 0, 320, 240, fade);
+        CtrNative::ScreenBatch::Flush();
+        CtrNative::ScreenBatch::Begin(top);
+        ScreenBatch::Solid(0, 0, 0, 400, 240, fade);
     }
     Practice::RunTransition::Presented();
 }

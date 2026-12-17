@@ -33,7 +33,7 @@ enum ParticleEffects
 };
 struct EffectManager
 {
-    i32 nextIndex;
+    unsigned nextIndex;
     i32 activeEffects;
     Effect effects[513];
     SlotMask<513> occupied;

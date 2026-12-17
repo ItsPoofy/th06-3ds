@@ -1,3 +1,4 @@
+#include "platform/3ds/rendering/NativeImage.hpp"
 #include "platform/3ds/menu/MenuAnimation.hpp"
 #include "platform/3ds/menu/MenuTiming.hpp"
 #include "platform/3ds/gameplay/PauseMenu.hpp"
@@ -275,11 +276,13 @@ void CtrPause::Draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
 {
     if (!g_GameManager.isInGameMenu || state == Closed || !active)
         return;
-    C2D_SceneBegin(top);
-    C2D_DrawRectSolid(0, 0, 0, 400, 240, 0xd9000000);
+    using ScreenBatch = TouhouCtr::ScreenBatch<CtrGraphics::SpriteVertex, false>;
+    CtrNative::ScreenBatch::Begin(top);
+    ScreenBatch::Solid(0, 0, 0, 400, 240, 0xd9000000);
     Text("Paused", 200, 108, 0);
-    C2D_SceneBegin(bottom);
-    C2D_DrawRectSolid(0, 0, 0, 320, 240, 0xd9000000);
+    CtrNative::ScreenBatch::Flush();
+    CtrNative::ScreenBatch::Begin(bottom);
+    ScreenBatch::Solid(0, 0, 0, 320, 240, 0xd9000000);
     if (state == Choices)
     {
         static const char *labels[] = {"Resume", "Return to Practice", "Return to Title", "Restart from Beginning"};

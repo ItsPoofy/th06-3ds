@@ -91,11 +91,34 @@ const CtrGameplayStatusAssets::Label *FindStatus(const char *name)
     const auto found = labels.find(name);
     return found == labels.end() ? nullptr : found->second;
 }
-}
-void CtrSelectionArt::DrawStatus(const char *name, float x, float y, unsigned tint, bool centered,
-                                 bool verticallyCentered)
+// The generated status atlas uses char<ASCII>-<size>. Resolve it at compile
+// time so right alignment and drawing use the same metrics without formatting keys.
+constexpr auto statusGlyphs = [] {
+    std::array<std::array<const CtrGameplayStatusAssets::Label *, 128>, 13> table{};
+    for (const auto &label : CtrGameplayStatusAssets::labels)
+    {
+        std::string_view name(label.name);
+        if (!name.starts_with("char"))
+            continue;
+        unsigned code = 0, size = 0;
+        for (size_t i = 4; i < name.size(); ++i)
+        {
+            if (name[i] == '-')
+            {
+                for (++i; i < name.size(); ++i)
+                    size = size * 10 + name[i] - '0';
+                break;
+            }
+            code = code * 10 + name[i] - '0';
+        }
+        table.at(size).at(code) = &label;
+    }
+    return table;
+}();
+
+void DrawStatusLabel(const CtrGameplayStatusAssets::Label *label, float x, float y, unsigned tint,
+                     bool centered, bool verticallyCentered)
 {
-    const auto *label = FindStatus(name);
     if (!status.ready || !label)
         return;
     Tex3DS_SubTexture sub{u16(label->w),
@@ -107,26 +130,34 @@ void CtrSelectionArt::DrawStatus(const char *name, float x, float y, unsigned ti
     CtrNative::DrawImage({&status.gpu, &sub}, std::round(centered ? x - label->inkCenterX : x),
                          std::round(verticallyCentered ? y - label->inkCenterY : y), tint);
 }
+}
+
+void CtrSelectionArt::DrawStatus(const char *name, float x, float y, unsigned tint, bool centered,
+                                 bool verticallyCentered)
+{
+    DrawStatusLabel(FindStatus(name), x, y, tint, centered, verticallyCentered);
+}
 void CtrSelectionArt::DrawStatusText(const char *text, int size, float x, float y, bool rightAligned, unsigned tint,
                                      int fixedAdvance)
 {
-    auto advance = [size, fixedAdvance](unsigned char character) {
+    auto glyph = [size](unsigned char c) {
+        if (unsigned(size) < statusGlyphs.size() && c < statusGlyphs[0].size())
+            return statusGlyphs[size][c];
+        return static_cast<const CtrGameplayStatusAssets::Label *>(nullptr);
+    };
+    auto advance = [size, fixedAdvance](const auto *label) {
         if (fixedAdvance)
             return fixedAdvance;
-        char key[32];
-        std::snprintf(key, sizeof(key), "char%u-%d", character, size);
-        const auto *label = FindStatus(key);
         return label ? label->advance : size / 2;
     };
     if (rightAligned)
-        for (const auto *c = reinterpret_cast<const unsigned char *>(text); *c; c++)
-            x -= advance(*c);
-    for (const auto *c = reinterpret_cast<const unsigned char *>(text); *c; c++)
+        for (const char *c = text; *c; ++c)
+            x -= advance(glyph(*c));
+    for (const char *c = text; *c; ++c)
     {
-        char key[32];
-        std::snprintf(key, sizeof(key), "char%u-%d", *c, size);
-        DrawStatus(key, x, y, tint);
-        x += advance(*c);
+        const auto *label = glyph(*c);
+        DrawStatusLabel(label, x, y, tint, false, false);
+        x += advance(label);
     }
 }
 void CtrSelectionArt::RefreshLanguage()
@@ -149,7 +180,7 @@ unsigned CtrSelectionArt::DifficultyColor(int d, unsigned a)
 {
     static const unsigned colors[] = {0x80ff80, 0x80c0ff, 0xf080ff, 0xff8080, 0xffdb60};
     const auto c = colors[std::clamp(d, 0, 4)];
-    return C2D_Color32(c >> 16, (c >> 8) & 255, c & 255, a);
+    return TouhouCtr::Rgba(c >> 16, (c >> 8) & 255, c & 255, a);
 }
 void CtrSelectionArt::Draw(const char *name, float x, float y, unsigned tint, bool centered, float scale)
 {
@@ -166,7 +197,7 @@ void CtrSelectionArt::Draw(const char *name, float x, float y, unsigned tint, bo
     if (!strncmp(name, "Stage ", 6))
         for (int i = 0; i < 5; i++)
         {
-            const unsigned rgb = C2D_Color32(colors[i] >> 16, (colors[i] >> 8) & 255, colors[i] & 255, 255) & 0xffffff;
+            const unsigned rgb = TouhouCtr::Rgba(colors[i] >> 16, (colors[i] >> 8) & 255, colors[i] & 255, 255) & 0xffffff;
             if ((tint & 0xffffff) == rgb)
             {
                 coloredName = std::string(name) + ".difficulty" + std::to_string(i);

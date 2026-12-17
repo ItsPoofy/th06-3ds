@@ -1,4 +1,5 @@
 #include "core/GameErrorContext.hpp"
+#include <touhou_ctr/Log.hpp>
 #include "core/FileSystem.hpp"
 #ifdef __3DS__
 #include "platform/3ds/system/Runtime.hpp"
@@ -45,7 +46,7 @@ const char *GameErrorContext::Fatal(const char *fmt, ...)
 
     tmpBufferSize = std::strlen(tmpBuffer);
 #ifdef __3DS__
-    CtrRuntime::Log(tmpBuffer);
+    TouhouCtr::Log::Error("%s", tmpBuffer);
 #endif
 
     if (this->m_BufferEnd + tmpBufferSize < &this->m_Buffer[sizeof(this->m_Buffer) - 1])

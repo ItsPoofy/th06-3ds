@@ -1,4 +1,6 @@
+#include <touhou_ctr/LaserGeometry.hpp>
 #include "gameplay/BulletManager.hpp"
+#include "platform/3ds/diagnostics/ProfileSection.hpp"
 #include "animation/AnmManager.hpp"
 #include "graphics/AsciiManager.hpp"
 #include "core/Chain.hpp"
@@ -78,6 +80,8 @@ static const BulletTypeInfo g_BulletTypeInfos[10] = {
 void BulletManager::InitializeToZero()
 {
     memset(this, 0, sizeof(BulletManager));
+    for (unsigned i = 0; i < Capacity; ++i)
+        bullets[i].sprites = &animations[i];
 }
 
 BulletManager::BulletManager()
@@ -110,40 +114,19 @@ static int DrawGroup(const BulletTypeSprites &type)
 
 Bullet *BulletManager::AllocateBullet()
 {
-    // Preserve the circular search order, including the prefix of the starting word.
-    const unsigned start = nextBulletIndex / 32;
-    unsigned word = start;
-    u32 available = ~occupied[word] & (~0u << (nextBulletIndex % 32));
-    while (!available)
-    {
-        if (++word == Capacity / 32)
-            word = 0;
-        available = ~occupied[word];
-        if (word == start && !available)
-            return nullptr;
-    }
-
-    const unsigned bit = std::countr_zero(available);
-    occupied[word] |= 1u << bit;
-    const unsigned index = word * 32 + bit;
-    nextBulletIndex = index + 1 == Capacity ? 0 : index + 1;
-    return &bullets[index];
+    const unsigned index = occupied.Acquire(nextBulletIndex);
+    return index == Capacity ? nullptr : &bullets[index];
 }
 
 void BulletManager::ReleaseBullet(unsigned index)
 {
 #ifdef __3DS__
-    drawOrder.Remove(bullets[index].sprites.drawGroup, index);
+    drawOrder.Remove(animations[index].drawGroup, index);
 #endif
-    occupied[index / 32] &= ~(1u << (index % 32));
-    // Spawn overwrites every sprite it uses. Reset only the simulation state,
-    // which sits on both sides of the sprites.
-    auto *bytes = reinterpret_cast<u8 *>(&bullets[index]);
-    constexpr auto sprites = offsetof(Bullet, sprites);
-    constexpr auto rest = sprites + sizeof(Bullet::sprites);
-    static_assert(offsetof(Bullet, pos) == 0 && offsetof(Bullet, ex4Acceleration) == rest);
-    memset(bytes, 0, sprites);
-    memset(bytes + rest, 0, sizeof(Bullet) - rest);
+    occupied.Exclude(index);
+    // The slot owns its animation storage across reuse. Spawn initializes
+    // the VMs it needs, so only clear the simulation fields.
+    memset(&bullets[index], 0, offsetof(Bullet, sprites));
 }
 
 static void SelectBulletFrame(AnmVm &vm, int offset)
@@ -233,7 +216,7 @@ u32 BulletManager::SpawnSingleBullet(const EnemyBulletShooter *bulletProps, i32 
     bullet->exFlags = bulletProps->flags;
     bullet->spriteOffset = bulletProps->spriteOffset;
     const auto &type = bulletTypeTemplates[bulletProps->sprite];
-    auto &sprites = bullet->sprites;
+    auto &sprites = *bullet->sprites;
     CopyAnimation(sprites.spriteBullet, type.spriteBullet);
     sprites.grazeSize = type.grazeSize;
     sprites.bulletHeight = type.bulletHeight;
@@ -619,7 +602,10 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
         return CHAIN_CALLBACK_RESULT_CONTINUE;
     }
 
+    TH06_PROFILE_SECTION(itemsTiming, ItemsUpdate);
     g_ItemManager.OnUpdate();
+    TH06_PROFILE_STOP(itemsTiming);
+    TH06_PROFILE_SECTION(bulletsTiming, BulletsUpdate);
     i32 activeBulletCount = 0;
     ActiveSlots slots(mgr->occupied);
     for (idx = slots.Next(); idx < Capacity; idx = slots.Next())
@@ -635,7 +621,7 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
             constexpr float spawnDivisors[] = {2.0f, 2.5f, 3.0f};
             const float divisor = spawnDivisors[curBullet->state - 2];
             curBullet->pos += curBullet->velocity / divisor * g_Supervisor.effectiveFramerateMultiplier;
-            if (g_AnmManager->ExecuteScript(&curBullet->sprites.effect) == 0)
+            if (g_AnmManager->TickParticle(&curBullet->sprites->effect) == 0)
                 break;
 
             curBullet->state = 1;
@@ -764,8 +750,8 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
                 else if (curBullet->exFlags & 0x400)
                 {
                     if (g_GameManager.IsInBounds(curBullet->pos.x, curBullet->pos.y,
-                                                 curBullet->sprites.spriteBullet.sprite->widthPx,
-                                                 curBullet->sprites.spriteBullet.sprite->heightPx) == 0)
+                                                 curBullet->sprites->spriteBullet.sprite->widthPx,
+                                                 curBullet->sprites->spriteBullet.sprite->heightPx) == 0)
                     {
                         if (curBullet->pos.x < 0.0f || curBullet->pos.x >= 384.0f)
                         {
@@ -792,8 +778,8 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
                 else if (curBullet->exFlags & 0x800)
                 {
                     if (g_GameManager.IsInBounds(curBullet->pos.x, curBullet->pos.y,
-                                                 curBullet->sprites.spriteBullet.sprite->widthPx,
-                                                 curBullet->sprites.spriteBullet.sprite->heightPx) == 0)
+                                                 curBullet->sprites->spriteBullet.sprite->widthPx,
+                                                 curBullet->sprites->spriteBullet.sprite->heightPx) == 0)
                     {
                         if (curBullet->pos.x < 0.0f || curBullet->pos.x >= 384.0f)
                         {
@@ -821,8 +807,8 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
 
             curBullet->pos += curBullet->velocity * g_Supervisor.effectiveFramerateMultiplier;
             if (g_GameManager.IsInBounds(curBullet->pos.x, curBullet->pos.y,
-                                         curBullet->sprites.spriteBullet.sprite->widthPx,
-                                         curBullet->sprites.spriteBullet.sprite->heightPx) == 0)
+                                         curBullet->sprites->spriteBullet.sprite->widthPx,
+                                         curBullet->sprites->spriteBullet.sprite->heightPx) == 0)
             {
                 if ((curBullet->exFlags & 0x40) == 0 && (curBullet->exFlags & 0x100) == 0 &&
                     (curBullet->exFlags & 0x80) == 0 && (curBullet->exFlags & 0x400) == 0 &&
@@ -849,7 +835,7 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
 
             if (curBullet->isGrazed == 0)
             {
-                grazeState = g_Player.CheckGraze(&curBullet->pos, &curBullet->sprites.grazeSize);
+                grazeState = g_Player.CheckGraze(&curBullet->pos, &curBullet->sprites->grazeSize);
 
                 if (grazeState == 1)
                 {
@@ -865,7 +851,7 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
             else if (curBullet->isGrazed == 1)
             {
             bulletGrazed:
-                grazeState = g_Player.CalcKillBoxCollision(&curBullet->pos, &curBullet->sprites.grazeSize);
+                grazeState = g_Player.CalcKillBoxCollision(&curBullet->pos, &curBullet->sprites->grazeSize);
                 if (grazeState != 0)
                 {
                     curBullet->state = 5;
@@ -875,12 +861,12 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
                     }
                 }
             }
-            if (curBullet->sprites.spriteBullet.currentInstruction)
-                g_AnmManager->ExecuteScript(&curBullet->sprites.spriteBullet);
+            if (curBullet->sprites->spriteBullet.currentInstruction)
+                g_AnmManager->TickParticle(&curBullet->sprites->spriteBullet);
             break;
         case 5:
             curBullet->pos += curBullet->velocity / 2.0f * g_Supervisor.effectiveFramerateMultiplier;
-            if (g_AnmManager->ExecuteScript(&curBullet->sprites.cancel) != 0)
+            if (g_AnmManager->TickParticle(&curBullet->sprites->cancel) != 0)
             {
                 mgr->ReleaseBullet(idx);
                 continue;
@@ -890,7 +876,9 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
         curBullet->timer.Tick();
     }
     mgr->bulletCount = activeBulletCount;
+    TH06_PROFILE_STOP(bulletsTiming);
 
+    TH06_PROFILE_SECTION(lasersTiming, LasersUpdate);
     for (idx = mgr->laserSlots.Next(0), curLaser = mgr->lasers + idx; idx < ARRAY_SIZE_SIGNED(mgr->lasers);
          idx = mgr->laserSlots.Next(idx + 1), curLaser = mgr->lasers + idx)
     {
@@ -1029,6 +1017,7 @@ ChainCallbackResult BulletManager::OnUpdate(BulletManager *mgr)
         curLaser->timer.Tick();
         g_AnmManager->ExecuteScript(&curLaser->vm0);
     }
+    TH06_PROFILE_STOP(lasersTiming);
 
     mgr->time.Tick();
     return CHAIN_CALLBACK_RESULT_CONTINUE;
@@ -1039,13 +1028,13 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
     i32 idx;
     f32 sine;
     Laser *curLaser;
-    f32 laserOffset;
     f32 cosine;
     Bullet *curBullet1;
     Bullet *curBullet2;
 
     g_AnmManager->SetDepthFunc(DEPTH_FUNC_ALWAYS);
 
+    TH06_PROFILE_SECTION(lasersTiming, LasersDraw);
     for (idx = mgr->laserSlots.Next(0), curLaser = mgr->lasers + idx; idx < ARRAY_SIZE_SIGNED(mgr->lasers);
          idx = mgr->laserSlots.Next(idx + 1), curLaser = mgr->lasers + idx)
     {
@@ -1054,37 +1043,36 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
             continue;
         }
         fsincos_wrapper(&sine, &cosine, curLaser->angle);
-        laserOffset = (curLaser->endOffset - curLaser->startOffset) / 2.0f + curLaser->startOffset;
-        curLaser->vm0.pos.x = cosine * laserOffset + curLaser->pos.x;
-        curLaser->vm0.pos.y = sine * laserOffset + curLaser->pos.y;
-        curLaser->vm0.pos.z = 0.0f;
-        curLaser->color = COLOR_COMBINE_ALPHA(COLOR_WHITE, curLaser->color);
-        g_AnmManager->Draw3(&curLaser->vm0);
-
-        if (curLaser->startOffset < 16.0f || curLaser->speed == 0.0f)
-        {
-            curLaser->vm1.pos.x = cosine * curLaser->startOffset + curLaser->pos.x;
-            curLaser->vm1.pos.y = sine * curLaser->startOffset + curLaser->pos.y;
-            curLaser->vm1.pos.z = 0.0f;
-            curLaser->vm1.color = curLaser->vm0.color;
-            curLaser->vm1.flags.colorOp = AnmVmColorOp_Add;
-            curLaser->vm1.color = COLOR_SET_ALPHA2(curLaser->vm1.color, 0xff);
-            curLaser->vm1.scaleX = (curLaser->width / 10.0f) * ((16.0f - curLaser->startOffset) / 16.0f);
-            curLaser->vm1.scaleY = curLaser->vm1.scaleX;
-
-            if (curLaser->vm1.scaleY < 0.0f)
-            {
-                curLaser->vm1.scaleX = curLaser->width / 10.0f;
-                curLaser->vm1.scaleY = curLaser->vm1.scaleX;
-            }
-
-            g_AnmManager->Draw3(&curLaser->vm1);
-        }
+        const TouhouCtr::LaserGeometry beam{curLaser->pos.x, curLaser->pos.y, cosine, sine,
+                                            curLaser->startOffset, curLaser->endOffset};
+        beam.Draw<TouhouCtr::FlareFallback::Negative>(
+            curLaser->width, curLaser->speed, true,
+            [&](float x, float y, float) {
+                curLaser->vm0.pos.x = x;
+                curLaser->vm0.pos.y = y;
+                curLaser->vm0.pos.z = 0.0f;
+                curLaser->color = COLOR_COMBINE_ALPHA(COLOR_WHITE, curLaser->color);
+                g_AnmManager->Draw3(&curLaser->vm0);
+            },
+            [&](float x, float y, float scale) {
+                curLaser->vm1.pos.x = x;
+                curLaser->vm1.pos.y = y;
+                curLaser->vm1.pos.z = 0.0f;
+                curLaser->vm1.color = curLaser->vm0.color;
+                curLaser->vm1.flags.colorOp = AnmVmColorOp_Add;
+                curLaser->vm1.color = COLOR_SET_ALPHA2(curLaser->vm1.color, 0xff);
+                curLaser->vm1.scaleX = curLaser->vm1.scaleY = scale;
+                g_AnmManager->Draw3(&curLaser->vm1);
+            });
     }
+    TH06_PROFILE_STOP(lasersTiming);
 
+    TH06_PROFILE_SECTION(itemsTiming, ItemsDraw);
     g_ItemManager.OnDraw();
+    TH06_PROFILE_STOP(itemsTiming);
 
 #ifdef __3DS__
+    TH06_PROFILE_SECTION(bulletsTiming, BulletsDraw);
     if (g_Supervisor.hasD3dHardwareVertexProcessing)
         mgr->drawOrder.Each([&](unsigned index) { BulletManager::DrawBullet(&mgr->bullets[index]); });
     else
@@ -1099,7 +1087,7 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
                 continue;
             }
 
-            if (curBullet1->sprites.bulletHeight > 16)
+            if (curBullet1->sprites->bulletHeight > 16)
             {
                 BulletManager::DrawBullet(curBullet1);
             }
@@ -1112,9 +1100,9 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
                 continue;
             }
 
-            if (curBullet1->sprites.bulletHeight == 16 &&
-                (curBullet1->sprites.spriteBullet.anmFileIndex == ANM_SCRIPT_BULLET3_RING_BALL ||
-                 curBullet1->sprites.spriteBullet.anmFileIndex == ANM_SCRIPT_BULLET3_BALL))
+            if (curBullet1->sprites->bulletHeight == 16 &&
+                (curBullet1->sprites->spriteBullet.anmFileIndex == ANM_SCRIPT_BULLET3_RING_BALL ||
+                 curBullet1->sprites->spriteBullet.anmFileIndex == ANM_SCRIPT_BULLET3_BALL))
             {
                 BulletManager::DrawBullet(curBullet1);
             }
@@ -1127,9 +1115,9 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
                 continue;
             }
 
-            if (curBullet1->sprites.bulletHeight == 16 &&
-                curBullet1->sprites.spriteBullet.anmFileIndex != ANM_SCRIPT_BULLET3_RING_BALL &&
-                curBullet1->sprites.spriteBullet.anmFileIndex != ANM_SCRIPT_BULLET3_BALL)
+            if (curBullet1->sprites->bulletHeight == 16 &&
+                curBullet1->sprites->spriteBullet.anmFileIndex != ANM_SCRIPT_BULLET3_RING_BALL &&
+                curBullet1->sprites->spriteBullet.anmFileIndex != ANM_SCRIPT_BULLET3_BALL)
             {
                 BulletManager::DrawBullet(curBullet1);
             }
@@ -1142,7 +1130,7 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
                 continue;
             }
 
-            if (curBullet1->sprites.bulletHeight == 8)
+            if (curBullet1->sprites->bulletHeight == 8)
             {
                 BulletManager::DrawBullet(curBullet1);
             }
@@ -1157,7 +1145,7 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
                 continue;
             }
 
-            if (curBullet2->sprites.bulletHeight > 16)
+            if (curBullet2->sprites->bulletHeight > 16)
             {
                 BulletManager::DrawBulletNoHwVertex(curBullet2, idx);
             }
@@ -1170,9 +1158,9 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
                 continue;
             }
 
-            if (curBullet2->sprites.bulletHeight == 16 &&
-                (curBullet2->sprites.spriteBullet.anmFileIndex == ANM_SCRIPT_BULLET3_RING_BALL ||
-                 curBullet2->sprites.spriteBullet.anmFileIndex == ANM_SCRIPT_BULLET3_BALL))
+            if (curBullet2->sprites->bulletHeight == 16 &&
+                (curBullet2->sprites->spriteBullet.anmFileIndex == ANM_SCRIPT_BULLET3_RING_BALL ||
+                 curBullet2->sprites->spriteBullet.anmFileIndex == ANM_SCRIPT_BULLET3_BALL))
             {
                 BulletManager::DrawBulletNoHwVertex(curBullet2, idx);
             }
@@ -1185,9 +1173,9 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
                 continue;
             }
 
-            if (curBullet2->sprites.bulletHeight == 16 &&
-                curBullet2->sprites.spriteBullet.anmFileIndex != ANM_SCRIPT_BULLET3_RING_BALL &&
-                curBullet2->sprites.spriteBullet.anmFileIndex != ANM_SCRIPT_BULLET3_BALL)
+            if (curBullet2->sprites->bulletHeight == 16 &&
+                curBullet2->sprites->spriteBullet.anmFileIndex != ANM_SCRIPT_BULLET3_RING_BALL &&
+                curBullet2->sprites->spriteBullet.anmFileIndex != ANM_SCRIPT_BULLET3_BALL)
             {
                 BulletManager::DrawBulletNoHwVertex(curBullet2, idx);
             }
@@ -1200,7 +1188,7 @@ ChainCallbackResult BulletManager::OnDraw(BulletManager *mgr)
                 continue;
             }
 
-            if (curBullet2->sprites.bulletHeight == 8)
+            if (curBullet2->sprites->bulletHeight == 8)
             {
                 BulletManager::DrawBulletNoHwVertex(curBullet2, idx);
             }
@@ -1259,19 +1247,28 @@ void BulletManager::DrawBulletRuns()
     const float top = view.y + 2.f;
     const float bottom = view.y + view.height - 2.f;
     const bool buffered = !(g_Supervisor.cfg.opts & (1u << GCOS_DONT_USE_VERTEX_BUF));
-    const AnmVm *first = nullptr;
-    ZunVec3 positions[64];
-    AnmManager::RotatedBullet rotatedBullets[std::size(positions)];
-    bool rotating = false;
-    unsigned count = 0;
+    using Rotated = AnmManager::RotatedBullet;
+    TouhouCtr::OrderedSpriteRun<const AnmVm *, ZunVec3, 64> straight;
+    TouhouCtr::OrderedSpriteRun<const AnmVm *, Rotated, 64> angled;
+    const auto drawStraight = [](const AnmVm *first, const ZunVec3 *positions, unsigned count) {
+        g_AnmManager->DrawRepeatedSprite(first, positions, count);
+    };
+    const auto drawAngled = [](const AnmVm *, const Rotated *sprites, unsigned count) {
+        g_AnmManager->DrawRotatedRun(sprites, count);
+    };
+    const auto compatible = [](const AnmVm *first, const AnmVm *vm) {
+        return vm->color == first->color && vm->flags.SameDrawState(first->flags);
+    };
+    const auto sameSprite = [&](const AnmVm *first, const AnmVm *vm) {
+        return vm->sprite == first->sprite && vm->scaleX == first->scaleX &&
+               vm->scaleY == first->scaleY && compatible(first, vm);
+    };
+    const auto sameAtlas = [&](const AnmVm *first, const AnmVm *vm) {
+        return vm->sprite->sourceFileIndex == first->sprite->sourceFileIndex && compatible(first, vm);
+    };
     const auto flush = [&] {
-        if (!count)
-            return;
-        if (rotating)
-            g_AnmManager->DrawRotatedRun(rotatedBullets, count);
-        else
-            g_AnmManager->DrawRepeatedSprite(first, positions, count);
-        count = 0;
+        straight.Flush(drawStraight);
+        angled.Flush(drawAngled);
     };
 
     drawOrder.Each([&](unsigned index) {
@@ -1280,27 +1277,16 @@ void BulletManager::DrawBulletRuns()
         if (buffered && vm->flags.isVisible && vm->flags.flag1 && !vm->flags.anchor && (vm->color >> 24) &&
             vm->pos.x >= left && vm->pos.x <= right && vm->pos.y >= top && vm->pos.y <= bottom)
         {
-            if (count)
-            {
-                const bool compatible = rotated ? vm->sprite->sourceFileIndex == first->sprite->sourceFileIndex
-                                                : vm->sprite == first->sprite && vm->scaleX == first->scaleX &&
-                                                      vm->scaleY == first->scaleY;
-                if (!compatible || rotating != rotated || vm->color != first->color ||
-                    !vm->flags.SameDrawState(first->flags))
-                    flush();
-            }
-            if (!count)
-            {
-                first = vm;
-                rotating = rotated;
-            }
             if (rotated)
-                rotatedBullets[count] = {vm, &g_BulletShapes[index]};
+            {
+                straight.Flush(drawStraight);
+                angled.Append(vm, {vm, &g_BulletShapes[index]}, sameAtlas, drawAngled);
+            }
             else
-                positions[count] = vm->pos;
-            ++count;
-            if (count == std::size(positions))
-                flush();
+            {
+                angled.Flush(drawAngled);
+                straight.Append(vm, vm->pos, sameSprite, drawStraight);
+            }
             return;
         }
         flush();

@@ -1,4 +1,5 @@
 #ifdef __3DS__
+#include <touhou_ctr/Log.hpp>
 #include "platform/3ds/system/Runtime.hpp"
 #endif
 #include "gameplay/Gui.hpp"
@@ -72,7 +73,7 @@ static void TempTiming(const char *what, const u64 *ticks, int count)
     int used = std::snprintf(line, sizeof(line), "OGPERF %s", what);
     for (int i = 1; i < count && used < int(sizeof(line)); i++)
         used += std::snprintf(line + used, sizeof(line) - used, " %.2f", double(ticks[i] - ticks[i - 1]) * 1000.0 / SYSCLOCK_ARM11);
-    CtrRuntime::Log(line);
+    TouhouCtr::Log::Timing("%s", line);
 }
 #endif
 static f32 SpellcardBarLength(const char *name)
@@ -686,7 +687,7 @@ ZunResult Gui::ActualAddedCallback()
 ZunResult Gui::LoadMsg(const char *path) const
 {
 #ifdef __3DS__
-    CtrRuntime::LoadingCheckpoint("dialogue loading", g_GameManager.currentStage);
+    TouhouCtr::Log::Memory("stage %d: dialogue loading", g_GameManager.currentStage);
 #endif
 
     i32 idx;
@@ -737,7 +738,7 @@ ZunResult Gui::LoadMsg(const char *path) const
             (MsgRawInstr *)(((u8 *)+this->impl->msg.msgFile) + this->impl->msg.msgFile->instrsOffsets[idx]);
     }
 #ifdef __3DS__
-    CtrRuntime::LoadingCheckpoint("dialogue ready", g_GameManager.currentStage);
+    TouhouCtr::Log::Memory("stage %d: dialogue ready", g_GameManager.currentStage);
 #endif
     return ZUN_SUCCESS;
 }

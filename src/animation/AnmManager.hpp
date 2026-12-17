@@ -1,5 +1,7 @@
 #pragma once
 
+#include <touhou_ctr/Animation.hpp>
+
 // #include <d3d8.h>
 // #include <d3dx8math.h>
 
@@ -394,6 +396,20 @@ struct AnmManager
     }
 
     i32 ExecuteScript(AnmVm *vm);
+    void AdvanceChannels(AnmVm *vm);
+    i32 TickParticle(AnmVm *vm)
+    {
+        return TouhouCtr::TickAnimation<AnmOpcode_Stop, AnmOpcode_StopHide>(
+            vm->currentInstruction, vm->currentTimeInScript.AsFrames(), vm->pendingInterrupt != 0,
+            false, [&] { return ExecuteScript(vm); },
+            [&](bool hide) {
+                if (hide)
+                    vm->flags.isVisible = 0;
+                vm->flags.isStopped = 1;
+                vm->currentTimeInScript.Decrement(1);
+            },
+            [&] { AdvanceChannels(vm); });
+    }
     ZunResult Draw(const AnmVm *vm);
     int DrawTextToSprite(u32 spriteDstIndex, i32 xPos, i32 yPos, i32 spriteWidth, i32 spriteHeight, i32 fontWidth,
                          i32 fontHeight, ZunColor textColor, ZunColor shadowColor, const char *strToPrint);
@@ -488,6 +504,7 @@ struct AnmManager
     SDL_Surface *surfaces[32]{};
 #ifdef __3DS__
     GfxTextureHandle surfaceTextures[32]{};
+    const char *deferredMenuImages[32]{};
 #endif
     //    SDL_Surface *surfacesBis[32];
     //    D3DXIMAGE_INFO surfaceSourceInfo[32];

@@ -1,3 +1,4 @@
+#include "platform/3ds/rendering/NativeImage.hpp"
 #include "platform/3ds/menu/MenuSlots.hpp"
 #include "platform/3ds/menu/MenuTiming.hpp"
 #include "platform/3ds/menu/PracticeSelection.hpp"
@@ -112,7 +113,7 @@ void CtrSelectionReturn::DrawTop(C3D_RenderTarget *top)
 {
     if (!From(STATE_CHARACTER_SELECT))
         return;
-    C2D_SceneBegin(top);
+    CtrNative::ScreenBatch::Begin(top);
     CtrCharacterInfo::DrawFull(cursor, infoX + 320 * Progress(), infoY, unsigned(255 * (1 - Progress())));
 }
 void CtrSelectionReturn::DrawBottom(C3D_RenderTarget *bottom)
@@ -121,7 +122,7 @@ void CtrSelectionReturn::DrawBottom(C3D_RenderTarget *bottom)
     const unsigned alpha = unsigned(sceneAlpha * (1 - p));
     if (From(STATE_CHARACTER_SELECT))
     {
-        C2D_SceneBegin(bottom);
+        CtrNative::ScreenBatch::Begin(bottom);
         for (int i = 0; i < 2; i++)
         {
             CtrCharacterPortraits::Draw(i, 320 * p, (i == cursor ? 255 : 48) * alpha / 255);
@@ -130,7 +131,7 @@ void CtrSelectionReturn::DrawBottom(C3D_RenderTarget *bottom)
     }
     else if (From(STATE_DIFFICULTY_SELECT))
     {
-        C2D_SceneBegin(bottom);
+        CtrNative::ScreenBatch::Begin(bottom);
         CtrPractice::DrawPrompt(source, alpha, 320 * p);
         for (int i = 0; i < (difficulty == EXTRA ? 1 : 4); i++)
         {
@@ -138,7 +139,7 @@ void CtrSelectionReturn::DrawBottom(C3D_RenderTarget *bottom)
             const float y = CtrSelectionGeometry::DifficultyY(i, difficulty == EXTRA);
             const float x = 20 + 320 * p;
             const unsigned shade = i == cursor ? 255 : 140;
-            CtrSelectionArt::Draw("difficulty-card", x, y, C2D_Color32(shade, shade, shade, alpha));
+            CtrSelectionArt::Draw("difficulty-card", x, y, TouhouCtr::Rgba(shade, shade, shade, alpha));
             CtrSelectionArt::Draw(CtrSelectionArt::DifficultyName(d), x + 140, y - 1,
                                   CtrSelectionArt::DifficultyColor(d, (i == cursor ? 255 : 190) * alpha / 255), true,
                                   CtrSelectionGeometry::DifficultyTextScale);

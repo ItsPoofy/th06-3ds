@@ -1,5 +1,7 @@
 #pragma once
-#include <citro2d.h>
+#include <touhou_ctr/ScreenTypes.hpp>
+#include "platform/3ds/rendering/SpriteVertex.hpp"
+#include <touhou_ctr/SpritePipeline.hpp>
 struct GuiMsgVm;
 struct AnmVm;
 namespace CtrDecorations
@@ -20,7 +22,7 @@ void PlayerSpellcard(int sprite);
 void EndPlayerSpellcard();
 void BossSpellcard(int sprite);
 void EndBossSpellcard();
-void DrawPortrait(C3D_RenderTarget *top);
+void DrawPortrait();
 void DrawHitbox(C3D_RenderTarget *top, C3D_RenderTarget *bottom);
 void Shutdown();
 }

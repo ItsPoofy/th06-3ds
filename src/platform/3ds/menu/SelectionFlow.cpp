@@ -1,3 +1,4 @@
+#include "platform/3ds/rendering/NativeImage.hpp"
 #include "platform/3ds/menu/MenuSlots.hpp"
 #include "platform/3ds/menu/MenuInput.hpp"
 #include "platform/3ds/menu/MenuTiming.hpp"
@@ -278,7 +279,7 @@ void CtrSelectionFlow::Draw()
         return;
     const float opacity = Opacity();
     const auto shade = unsigned(217 * opacity);
-    C2D_DrawRectSolid(0, 0, 0, 320, 240, shade << 24);
+    CtrNative::ScreenBatch::Solid(0, 0, 0, 320, 240, shade << 24);
     const char *labels[] = {"Are you sure?", "Yes", "No"};
     for (int i = 0; i < 3; i++)
     {

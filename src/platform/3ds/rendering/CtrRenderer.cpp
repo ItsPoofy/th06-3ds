@@ -1,12 +1,16 @@
+#include "platform/3ds/rendering/NativeImage.hpp"
 #include <bunbunmaru.hpp>
-#include "platform/3ds/diagnostics/Performance.hpp"
+#include "platform/3ds/diagnostics/Diagnostics.hpp"
 #include "platform/3ds/rendering/SceneComposition.hpp"
 #include "platform/3ds/rendering/SceneResolution.hpp"
 #include "platform/3ds/gameplay/GameplayLayout.hpp"
 #include "platform/3ds/rendering/TextureFormat.hpp"
+#include <touhou_ctr/TextureFile.hpp>
 #include <touhou_ctr/TiledTexture.hpp>
 #include "platform/3ds/menu/MenuCanvas.hpp"
 #include "platform/3ds/rendering/CtrRenderer.hpp"
+#include "platform/3ds/rendering/BulletAtlas.hpp"
+#include <touhou_ctr/ScreenTarget.hpp>
 #include "animation/AnmManager.hpp"
 #include "platform/3ds/system/Runtime.hpp"
 #include "platform/3ds/menu/Presentation.hpp"
@@ -17,7 +21,7 @@
 #include "core/Supervisor.hpp"
 #include "platform/3ds/system/AssetPath.hpp"
 #include <touhou_ctr/sprite_shader.hpp>
-#include <citro2d.h>
+#include <touhou_ctr/ScreenTypes.hpp>
 #include <algorithm>
 #include <cstring>
 #include <cmath>
@@ -63,59 +67,56 @@ GfxInterface *CtrRenderer::Init()
 }
 bool CtrRenderer::Start()
 {
-    CtrRuntime::Log("Renderer: gfxInit");
+    TouhouCtr::Log::Startup("Renderer: gfxInit");
     gfxInitDefault();
     gfxSet3D(false);
     if (!C3D_Init(2 * 1024 * 1024))
     {
-        CtrRuntime::Log("Renderer: C3D_Init failed");
+        TouhouCtr::Log::Error("Renderer: C3D_Init failed");
         return false;
     }
-    CtrRuntime::Log("Renderer: C3D ready");
+    TouhouCtr::Log::Startup("Renderer: C3D ready");
     started = true;
-    if (!C2D_Init(4096))
-    {
-        CtrRuntime::Log("Renderer: C2D_Init failed");
-        return false;
-    }
-    top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
-    bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
+    frames.Attach(pipeline.state);
+    top = TouhouCtr::CreateScreenTarget(GFX_TOP);
+    bottom = TouhouCtr::CreateScreenTarget(GFX_BOTTOM);
     if (!C3D_TexInitVRAM(&scene, 1024, 512, GPU_RGBA8))
     {
-        CtrRuntime::Log("Renderer: scene texture failed");
+        TouhouCtr::Log::Error("Renderer: scene texture failed");
         return false;
     }
-    CtrRuntime::Log("Renderer: texture ready");
+    TouhouCtr::Log::Startup("Renderer: texture ready");
     C3D_TexSetFilter(&scene, GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetWrap(&scene, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
-    sceneTarget = C3D_RenderTargetCreateFromTex(&scene, GPU_TEXFACE_2D, 0, GPU_RB_DEPTH24);
+    // The PC game renders with a 16-bit depth buffer.
+    sceneTarget = C3D_RenderTargetCreateFromTex(&scene, GPU_TEXFACE_2D, 0, GPU_RB_DEPTH16);
     if (!sceneTarget || !top || !bottom)
     {
-        CtrRuntime::Log("Renderer: target failed");
+        TouhouCtr::Log::Error("Renderer: target failed");
         return false;
     }
-    CtrRuntime::Log("Renderer: targets ready");
-    if (!pipeline.Initialize(touhou_ctr_sprite_shader, sizeof(touhou_ctr_sprite_shader), MaxVertices))
+    TouhouCtr::Log::Startup("Renderer: targets ready");
+    if (!pipeline.Initialize(touhou_ctr_sprite_shader, sizeof(touhou_ctr_sprite_shader), MaxVertices, 4096 * 4))
     {
-        CtrRuntime::Log("Renderer: sprite pipeline failed");
+        TouhouCtr::Log::Error("Renderer: sprite pipeline failed");
         return false;
     }
-    vertices = pipeline.Arena();
+    pipeline.quads.EnableIndexedPackets();
     clipUniform = pipeline.ClipLocation();
     textureUniform = pipeline.TextureLocation();
     if (!menuLayer.Initialize())
     {
-        CtrRuntime::Log("Renderer: menu layer failed");
+        TouhouCtr::Log::Error("Renderer: menu layer failed");
         return false;
     }
     if (!CtrPresentation::Initialize())
     {
-        CtrRuntime::Log("Renderer: UI assets failed");
+        TouhouCtr::Log::Error("Renderer: UI assets failed");
         return false;
     }
     if (!CtrBossHealthBar::Initialize(*this))
     {
-        CtrRuntime::Log("Renderer: boss bar texture failed");
+        TouhouCtr::Log::Error("Renderer: boss bar texture failed");
         return false;
     }
     CtrBossSpellHud::Initialize(*this);
@@ -123,66 +124,22 @@ bool CtrRenderer::Start()
     modelViewDirty = clipProductDirty = true;
     for (auto &m : matrices)
         m.Identity();
-    // Submit geometry before citro3d's suspend hook drains the GPU and disables VBlank.
-    aptHook(&lifecycleHook, OnLifecycle, this);
-    lifecycleHooked = true;
     BeginFrame();
-    CtrRuntime::Log("Renderer initialized");
+    TouhouCtr::Log::Startup("Renderer initialized");
     return true;
-}
-void CtrRenderer::OnLifecycle(APT_HookType type, void *context)
-{
-    auto &renderer = *static_cast<CtrRenderer *>(context);
-    if (type == APTHOOK_ONSUSPEND)
-    {
-        if (renderer.frameOpen)
-        {
-            renderer.EndSegment();
-        }
-        renderer.suspended = true;
-    }
-    else if (type == APTHOOK_ONRESTORE)
-    {
-        renderer.suspended = false;
-        renderer.pipeline.state.Invalidate();
-        renderer.viewportDirty = true;
-        // Begin the next frame after all SDK restore hooks have completed.
-    }
-}
-void CtrRenderer::PrepareForExit()
-{
-    if (exiting)
-        return;
-    exiting = true;
-    if (frameOpen)
-    {
-        EndSegment();
-    }
-    if (started && !suspended)
-    {
-        // Cancellation can disable VBlank permanently. Wait for GPU reads directly.
-        if (CtrPerformance::BeginGpuFrame(0))
-            C3D_FrameEnd(0);
-    }
 }
 CtrRenderer::~CtrRenderer()
 {
     PrepareForExit();
-    if (lifecycleHooked)
-        aptUnhook(&lifecycleHook);
     CtrBossHealthBar::Shutdown(*this);
     CtrBossSpellHud::Shutdown(*this);
     CtrClassicBossHud::Shutdown(*this);
     CtrSpellTitleDecoration::Shutdown(*this);
     textures.clear();
-    retired.clear();
-    CtrTexture::CollectRetired();
     Bunbunmaru::Shutdown();
     CtrPresentation::Shutdown();
-    CtrTexture::CollectRetired();
     menuLayer.Shutdown();
     pipeline.Shutdown();
-    vertices = nullptr;
     if (sceneTarget)
         C3D_RenderTargetDelete(sceneTarget);
     if (scene.data)
@@ -193,34 +150,39 @@ CtrRenderer::~CtrRenderer()
         C3D_RenderTargetDelete(bottom);
     if (started)
     {
-        C2D_Fini();
         C3D_Fini();
     }
     gfxExit();
 }
 void CtrRenderer::BeginFrame()
 {
-    if (frameOpen || exiting || suspended || aptShouldClose())
+    if (frames.IsOpen())
         return;
-    if (!CtrPerformance::BeginGpuFrame(C3D_FRAME_SYNCDRAW))
+    {
+        TouhouCtr::Profiler::Scope wait(TouhouCtr::Profiler::Metric::GpuWait);
+        if (!frames.Pace())
+            return;
+    }
+    if (!frames.Begin())
         return;
-    frameOpen = true;
+    if (promoteTextures)
+    {
+        promoteTextures = false;
+        CtrGraphics::PromoteHotTextures(frames);
+    }
     sceneComplete = false;
     drawingGameplayUi = false;
     gameplayUiCleared = false;
     RefreshSceneScale();
     menuLayer.Reset();
-    vertexCursor = 0;
-    queuedCommands = 0;
-    retired.clear();
-    CtrTexture::CollectRetired();
+    pipeline.ResetArena();
     sceneFill = {};
     C3D_FrameDrawOn(sceneTarget);
     ApplyState();
 }
 void CtrRenderer::ApplyState()
 {
-    // citro2d, target changes and resumed frames invalidate all cached bindings.
+    // Screen composition, target changes and resumed frames invalidate all cached bindings.
     pipeline.Bind();
     viewportDirty = true;
     clipMatrixDirty = textureMatrixDirty = true;
@@ -273,7 +235,7 @@ void CtrRenderer::DrawClearRectangle(int x, int y, int width, int height, u32 co
     C3D_TexEnvFunc(environment, C3D_Both, GPU_REPLACE);
     for (int i = 0; i < 4; i++)
         clear[i] = {ZunVec3(i & 1 ? 1.f : -1.f, i & 2 ? 1.f : -1.f, 0), ZunVec2(0, 0), color};
-    pipeline.quads.Draw(vertexCursor - 4, 1);
+    pipeline.quads.Draw(unsigned(clear - pipeline.Arena()), 1);
     ApplyState();
 }
 void CtrRenderer::BeginGameplayUi()
@@ -282,7 +244,10 @@ void CtrRenderer::BeginGameplayUi()
         return;
     g_AnmManager->FlushVertexBuffer();
     if (!gameplayUiCleared)
+    {
         DrawClearRectangle(CtrSceneResolution::UiLeft, 0, 640, 512, 0);
+        uiLayerBlank = true;
+    }
     drawingGameplayUi = true;
     RefreshSceneScale();
     ApplyState();
@@ -320,23 +285,19 @@ void CtrRenderer::SetClearColor(f32 r, f32 g, f32 b, f32 a)
 }
 void CtrRenderer::FinishTextureReads()
 {
-    if (exiting || suspended)
+    if (!frames.CanRender())
         return;
-    if (!frameOpen)
+    if (!frames.IsOpen())
     {
         BeginFrame();
         return;
     }
-    if (retired.empty() && !vertexCursor && !queuedCommands)
+    if (!frames.HasRetired() && !pipeline.Used() && !frames.Queued())
         return;
-    if (frameOpen)
-        EndSegment();
-    CtrPerformance::BeginGpuFrame(0);
-    frameOpen = true;
-    retired.clear();
-    CtrTexture::CollectRetired();
-    vertexCursor = 0;
-    queuedCommands = 0;
+    frames.Submit();
+    if (!frames.Begin())
+        return;
+    pipeline.ResetArena();
     if (drawingMenuLayer)
         menuLayer.Begin(false);
     else
@@ -345,25 +306,21 @@ void CtrRenderer::FinishTextureReads()
 }
 void CtrRenderer::SynchronizeAssets()
 {
-    if (exiting || suspended)
+    if (!frames.CanRender())
         return;
     if (sceneComplete)
         SwapBuffers();
-    if (!frameOpen)
+    if (!frames.IsOpen())
     {
         BeginFrame();
         return;
     }
     // FrameBegin drains GPU reads before an atlas is freed.
-    C2D_Flush();
-    if (frameOpen)
-        EndSegment();
-    CtrPerformance::BeginGpuFrame(0);
-    frameOpen = true;
-    retired.clear();
-    CtrTexture::CollectRetired();
-    vertexCursor = 0;
-    queuedCommands = 0;
+    CtrNative::ScreenBatch::Flush();
+    frames.Submit();
+    if (!frames.Begin())
+        return;
+    pipeline.ResetArena();
     if (drawingMenuLayer)
         menuLayer.Begin(false);
     else
@@ -378,24 +335,15 @@ void CtrRenderer::UpdateTextRows(i32 y, i32 width, i32 height, const u8 *rgba)
     if (width > texture.width || height > texture.height - y)
         return;
     FinishTextureReads();
-    if (texture.fmt == GPU_RGBA8 && width % 8 == 0)
+    if (texture.fmt == GPU_RGBA8)
     {
-        auto *pixels = static_cast<u32 *>(texture.data);
-        for (int row = 0; row < height; row++)
-        {
-            const auto offset = TexelOffset(0, y + row, texture.width);
-            TouhouCtr::WriteRgbaTileRow(pixels + offset, rgba + row * width * 4, width);
-        }
-        // Scanlines are interleaved within tiles. Flush complete bands of eight rows.
-        const int first = y & ~7;
-        const int end = (y + height + 7) & ~7;
-        GSPGPU_FlushDataCache(pixels + first * texture.width, (end - first) * texture.width * sizeof(u32));
+        TouhouCtr::WriteRgba8Rect(texture, 0, y, width, height, rgba);
         return;
     }
     for (int row = 0; row < height; row++)
         for (int x = 0; x < width; x++)
             UploadPixel(*bound, x, y + row, rgba + (row * width + x) * 4, PIXEL_RGBA, PIXEL_UNSIGNED_BYTE);
-    C3D_TexFlush(&bound->gpu);
+    TouhouCtr::FlushTextureRows(texture, y, height, TouhouCtr::BytesPerPixel(texture.fmt));
 }
 GfxTextureHandle CtrRenderer::LoadPreparedTexture(const char *path, u32 &width, u32 &height)
 {
@@ -406,10 +354,11 @@ GfxTextureHandle CtrRenderer::LoadPreparedTexture(const char *path, u32 &width, 
     FinishTextureReads();
     const auto handle = CreateTexture();
     auto &texture = *textures[handle.id];
-    if (!CtrTexture::Load(filename.c_str(), texture.gpu, width, height))
+    TouhouCtr::Log::Texture("load %s", filename.c_str());
+    if (!TouhouCtr::LoadTextureFile(filename.c_str(), texture.gpu, width, height))
     {
         textures[handle.id].reset();
-        CtrRuntime::Log(("Invalid prepared texture: " + filename).c_str());
+        TouhouCtr::Log::Error("Invalid prepared texture: %s", filename.c_str());
         return {};
     }
     texture.ready = true;
@@ -424,9 +373,7 @@ void CtrRenderer::ApplyFog()
         return;
     if (fogDirty)
     {
-        const auto &p = matrices[MATRIX_PROJECTION];
-        C3D_FogLutBind(&fogTables.For(
-            {p.m[2][2], p.m[2][3], p.m[3][2], p.m[3][3], depthNear, depthFar, fogNear, fogFar}));
+        fogTables.Bind(matrices[MATRIX_PROJECTION].m, depthNear, depthFar, fogNear, fogFar);
         fogDirty = false;
     }
     pipeline.state.SetFogColor(ABGR(fogColor) & 0xffffff);
@@ -441,25 +388,26 @@ bool CtrRenderer::SceneHoldsFill(u32 bits, u32 depth) const
 }
 void CtrRenderer::Clear(u32 bits)
 {
-    if (!frameOpen)
+    if (!frames.IsOpen())
         BeginFrame();
-    if (!frameOpen)
+    if (!frames.IsOpen())
         return;
     const u32 depth = u32(std::clamp(clearDepth, 0.0f, 1.0f) * 0xffffff);
     if (SceneHoldsFill(bits, depth))
         return;
     // libctru retains GX entries until FrameBegin. Reserve room for draws and transfers.
-    if (queuedCommands >= 16)
+    if (frames.Queued() >= 16)
         FinishTextureReads();
     // Submit pending draws before GX memory fills can overtake them.
-    if (vertexCursor)
-    {
+    if (pipeline.Used())
         SplitSegment();
-    }
-    const bool clearNativeWorld = gameplayLayout && CtrLayout::NativeWorld() && !drawingGameplayUi && !vertexCursor &&
-                                  !queuedCommands && (bits & CLEAR_COLOR_BUFFER);
-    C3D_RenderTargetClear(sceneTarget, (C3D_ClearBits)bits, clearNativeWorld ? 0 : clearColor, depth);
-    ++queuedCommands;
+    const bool clearNativeWorld = gameplayLayout && CtrLayout::NativeWorld() && !drawingGameplayUi && !pipeline.Used() &&
+                                  !frames.Queued() && (bits & CLEAR_COLOR_BUFFER);
+    const u32 fill = clearNativeWorld ? 0 : clearColor;
+    C3D_RenderTargetClear(sceneTarget, (C3D_ClearBits)bits, fill, depth);
+    frames.NoteEntry();
+    if (bits & CLEAR_COLOR_BUFFER)
+        uiLayerBlank = !fill;
     if (bits & CLEAR_COLOR_BUFFER)
         gameplayUiCleared = clearNativeWorld;
     if (clearNativeWorld)
@@ -497,7 +445,10 @@ void CtrRenderer::DeleteTexture(GfxTextureHandle h)
     if (bound == textures[h.id].get())
         bound = nullptr;
     // The GPU may still be reading a temporary surface after Draw returns.
-    retired.push_back(std::move(textures[h.id]));
+    if (textures[h.id]->ready)
+        frames.Retire(textures[h.id]->gpu);
+    textures[h.id]->ready = false;
+    textures[h.id].reset();
 }
 void CtrRenderer::SetTextureFilter()
 {
@@ -555,10 +506,8 @@ void CtrRenderer::SetTextureImage(u32 w, u32 h, PixelFormat f, PixelDataType t, 
     // Flush before replacing a texture referenced by already submitted geometry.
     if (bound->ready)
     {
-        auto old = std::make_unique<Texture>();
-        old->gpu = std::exchange(bound->gpu, {});
-        old->ready = std::exchange(bound->ready, false);
-        retired.push_back(std::move(old));
+        frames.Retire(bound->gpu);
+        bound->ready = false;
     }
     FinishTextureReads();
     GPU_TEXCOLOR format = GPU_RGBA8;
@@ -576,6 +525,9 @@ void CtrRenderer::SetTextureImage(u32 w, u32 h, PixelFormat f, PixelDataType t, 
         return;
     }
     bound->ready = true;
+    TouhouCtr::Log::Texture("create %lux%lu as %ux%u format %d, %lu KiB, %lu KiB linear free", w, h, bound->gpu.width,
+                            bound->gpu.height, int(format), static_cast<unsigned long>(bound->gpu.size / 1024),
+                            static_cast<unsigned long>(linearSpaceFree() / 1024));
     std::memset(bound->gpu.data, 0, bound->gpu.size);
     C3D_TexSetWrap(&bound->gpu, GPU_REPEAT, GPU_REPEAT);
     C3D_TexSetFilter(&bound->gpu, GPU_LINEAR, GPU_LINEAR);
@@ -595,21 +547,22 @@ void CtrRenderer::SetTextureSubImage(i32 x, i32 y, i32 w, i32 h, const void *dat
         for (int i = 0; i < w; i++)
             if (x + i >= 0 && y + j >= 0 && x + i < bound->gpu.width && y + j < bound->gpu.height)
                 UploadPixel(*bound, x + i, y + j, (const u8 *)data + (j * w + i) * 3, PIXEL_RGB, PIXEL_UNSIGNED_BYTE);
-    C3D_TexFlush(&bound->gpu);
+    const int first = std::max<int>(y, 0);
+    const auto end = std::min<long long>(static_cast<long long>(y) + h, bound->gpu.height);
+    if (first < end)
+        TouhouCtr::FlushTextureRows(bound->gpu, first, unsigned(end - first), TouhouCtr::BytesPerPixel(bound->gpu.fmt));
 }
 void CtrRenderer::ReadPixels(i32 x, i32 y, i32 w, i32 h, const void *p)
 {
-    CtrPerformance::Scope timing(CtrPerformance::Metric::Readback);
-    if (exiting || suspended || aptShouldClose())
+    TouhouCtr::Profiler::Scope timing(TouhouCtr::Profiler::Metric::Readback);
+    if (!frames.CanRender())
         return;
     // Finish submitted rendering so bomb snapshots contain this frame's scene.
-    if (frameOpen)
-        EndSegment();
+    frames.Submit();
     // FrameBegin waits for the submitted GPU queue, unlike FrameSync (VBlank only).
-    CtrPerformance::BeginGpuFrame(0);
-    frameOpen = true;
-    vertexCursor = 0;
-    queuedCommands = 0;
+    if (!frames.Begin())
+        return;
+    pipeline.ResetArena();
     GSPGPU_InvalidateDataCache(scene.data, scene.size);
     auto *dst = (u8 *)p;
     const int sceneWidth = CtrMenuCanvas::FullWidth() ? CtrMenuCanvas::Width : 640;
@@ -632,21 +585,13 @@ void CtrRenderer::ReadPixels(i32 x, i32 y, i32 w, i32 h, const void *p)
                 std::memset(d, 0, 4);
                 continue;
             }
-            const u8 *s = (u8 *)scene.data + (columns[i] + row) * 4;
-            d[0] = s[3];
-            d[1] = s[2];
-            d[2] = s[1];
-            d[3] = s[0];
+            const auto *texels = static_cast<const u32 *>(scene.data);
+            u32 pixel = TouhouCtr::TexelToRgba(texels[columns[i] + row]);
             if (nativeWorld && drawingGameplayUi)
-            {
-                const auto overlayOffset =
-                    TexelOffset(CtrSceneResolution::UiLeft + x + i, scene.height - 1 - (y + j), scene.width);
-                const auto *overlay = static_cast<const u8 *>(scene.data) + overlayOffset * 4;
-                const unsigned inverseAlpha = 255 - overlay[0];
-                for (int channel = 0; channel < 3; channel++)
-                    d[channel] = std::min(255u, overlay[3 - channel] + (d[channel] * inverseAlpha + 127) / 255);
-                d[3] = 255;
-            }
+                pixel = TouhouCtr::CompositeOverlay(
+                    pixel,
+                    texels[TexelOffset(CtrSceneResolution::UiLeft + x + i, scene.height - 1 - (y + j), scene.width)]);
+            std::memcpy(d, &pixel, sizeof(pixel));
         }
     }
     C3D_FrameDrawOn(sceneTarget);
@@ -662,24 +607,25 @@ void CtrRenderer::DrawSpriteQuads(i32 count)
 }
 void CtrRenderer::DrawVertices(PrimitiveType type, i32 first, i32 count, bool quads)
 {
-    if (!frameOpen)
+    if (!frames.IsOpen())
         BeginFrame();
-    if (!frameOpen)
+    if (!frames.IsOpen())
         return;
     if (count < 3 || !pointers[VERTEX_ARRAY_POSITION])
         return;
     const bool vertexColors = attributes[1] && pointers[2];
     const auto address = reinterpret_cast<std::uintptr_t>(pointers[0]);
-    const auto base = reinterpret_cast<std::uintptr_t>(vertices);
+    const auto base = reinterpret_cast<std::uintptr_t>(pipeline.Arena());
     const auto offset = address - base;
     const bool inArena =
-        address >= base && offset % sizeof(Vertex) == 0 && offset / sizeof(Vertex) + count <= vertexCursor;
+        address >= base && offset % sizeof(Vertex) == 0 && offset / sizeof(Vertex) + count <= pipeline.Used();
     const auto *source = reinterpret_cast<const Vertex *>(pointers[0]);
     // Reserved sprite batches remain intact even if an immediate draw follows.
     const bool direct = inArena && first == 0 && vertexColors && attributes[0] && pointers[1] == &source->textureUV &&
                         pointers[2] == &source->diffuse && strides[0] == sizeof(Vertex) &&
                         strides[1] == sizeof(Vertex) && strides[2] == sizeof(Vertex);
-    if (!direct && u32(count) > MaxVertices - vertexCursor)
+    Vertex *out = direct ? nullptr : pipeline.Reserve(u32(count));
+    if (!direct && !out)
     {
         error = true;
         return;
@@ -718,7 +664,6 @@ void CtrRenderer::DrawVertices(PrimitiveType type, i32 first, i32 count, bool qu
     }
     // Submit packed colors directly, preserving the engine's RGB channel order.
     const u32 rgba = (factor & 0xff00ff00u) | ((factor & 255) << 16) | ((factor >> 16) & 255);
-    Vertex *out = vertices + vertexCursor;
     if (!direct)
         for (int n = 0; n < count; n++)
         {
@@ -757,46 +702,68 @@ void CtrRenderer::DrawVertices(PrimitiveType type, i32 first, i32 count, bool qu
                        : colorOps[0] == COLOR_OP_ADD                ? GPU_ADD
                                                                     : GPU_MODULATE,
                        !textured || colorOps[1] == COLOR_OP_REPLACE ? GPU_REPLACE : GPU_MODULATE, 0xffffffff});
-    if (pipeline.state.SetTexture(textured ? &bound->gpu : nullptr))
-        CtrPerformance::Count(CtrPerformance::Counter::TextureBinds);
-    CtrPerformance::Count(CtrPerformance::Counter::DrawCalls);
-    CtrPerformance::Count(CtrPerformance::Counter::Vertices, unsigned(count));
-    const unsigned firstVertex = direct ? u32(offset / sizeof(Vertex)) : vertexCursor;
+    TouhouCtr::Profiler::CountDraw(unsigned(count), pipeline.state.SetTexture(textured ? &bound->gpu : nullptr));
+    const unsigned firstVertex = direct ? u32(offset / sizeof(Vertex)) : unsigned(out - pipeline.Arena());
     if (quads)
         pipeline.quads.Draw(firstVertex, unsigned(count) / 4);
     else
         pipeline.quads.DrawArrays(type == PRIM_TRIANGLES ? GPU_TRIANGLES : GPU_TRIANGLE_STRIP, firstVertex, count);
     if (!drawingMenuLayer)
+    {
         sceneFill = {};
-    if (!direct)
-        vertexCursor += count;
+        // Native world geometry stays left of the UI layer.
+        if (drawingGameplayUi || sceneScale == 1.f)
+            uiLayerBlank = false;
+    }
+    frames.NoteDraw();
+    if (g_Supervisor.wantedState != SUPERVISOR_STATE_INIT && frames.ShouldKick())
+        KickRecorded();
 }
-void CtrRenderer::EndSegment()
+void CtrRenderer::KickRecorded()
 {
-    // FrameEnd(0) flushes the linear heap before running the GX queue.
-    // This includes our linearAlloc vertex arena and all split command lists.
-    C3D_FrameEnd(0);
-    frameOpen = false;
+    frames.StartRecorded(pipeline);
+}
+void CtrRenderer::KickPassDraws()
+{
+    // While profiling, each draw callback's geometry is its own command list.
+    if (frames.IsOpen() && frames.HasUnstartedDraws() && frames.Queued() < 14)
+        KickRecorded();
+}
+void CtrRenderer::CompleteScene()
+{
+    sceneComplete = true;
+    // The GPU renders the finished scene while the CPU composes the screens.
+    if (g_Supervisor.wantedState != SUPERVISOR_STATE_INIT && frames.ShouldKickBeforeComposition())
+        KickRecorded();
 }
 void CtrRenderer::SplitSegment()
 {
-    if (queuedCommands >= 16)
+    if (frames.Queued() >= 16)
         FinishTextureReads();
-    C3D_FrameSplit(0);
-    ++queuedCommands;
+    frames.StartRecorded(pipeline, true);
 }
 void CtrRenderer::SwapBuffers()
 {
-    if (!frameOpen || !sceneComplete)
+    if (!frames.IsOpen() || !sceneComplete || !frames.CanRender())
         return;
     C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     C3D_FogGasMode(GPU_NO_FOG, GPU_PLAIN_DENSITY, false);
     C3D_DepthMap(true, -1, 0);
-    CtrPerformance::Scope timing(CtrPerformance::Metric::Compose);
-    CtrSceneComposition::Draw(scene, menuLayer, top, bottom, gameplayLayout);
-    C2D_Flush();
-    EndSegment();
-    CtrPerformance::Count(CtrPerformance::Counter::SubmittedFrames);
+    {
+        // Composition only: a pending swap's VBlank wait counts under GpuWait.
+        TouhouCtr::Profiler::Scope timing(TouhouCtr::Profiler::Metric::Compose);
+        CtrNative::ScreenBatch screen(pipeline);
+        CtrSceneComposition::Draw(scene, menuLayer, top, bottom, gameplayLayout, !uiLayerBlank);
+        TouhouCtr::Profiler::SectionScope flushTiming(CtrDiagnostics::Section::ComposeFlush);
+        CtrNative::ScreenBatch::Flush();
+    }
+    bool submitted;
+    {
+        TouhouCtr::Profiler::Scope wait(TouhouCtr::Profiler::Metric::GpuWait);
+        submitted = frames.SubmitDisplay(pipeline);
+    }
+    if (!submitted)
+        return;
     sceneComplete = false;
     CtrSceneComposition::AfterSubmit(gameplayLayout);
     // Defer the GPU wait until the vertex arena is reused.
@@ -804,12 +771,12 @@ void CtrRenderer::SwapBuffers()
 
 void CtrRenderer::BeginMenuLayer(bool clear)
 {
-    if (!frameOpen)
+    if (!frames.IsOpen())
         BeginFrame();
-    if (!frameOpen)
+    if (!frames.IsOpen())
         return;
     SplitSegment();
-    ++queuedCommands;
+    frames.NoteEntry();
     std::copy(viewport, viewport + 4, savedViewport);
     menuLayer.Begin(clear);
     drawingMenuLayer = true;
@@ -819,7 +786,7 @@ void CtrRenderer::BeginMenuLayer(bool clear)
 }
 void CtrRenderer::EndMenuLayer()
 {
-    if (!frameOpen)
+    if (!frames.IsOpen())
         return;
     drawingMenuLayer = false;
     RefreshSceneScale();
@@ -832,14 +799,6 @@ void CtrRenderer::ShowLoadingScreen()
     // Loading retains both completed displays until the new scene is ready.
     if (sceneComplete)
         SwapBuffers();
-}
-void CtrRenderer::SuspendForApplet()
-{
-    if (exiting || suspended || aptShouldClose())
-        return;
-    if (frameOpen)
-        EndSegment();
-    C3D_FrameSync();
 }
 void CtrRenderer::ResumeFromApplet()
 {

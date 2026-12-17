@@ -66,7 +66,7 @@ void Label(CtrRecordsAssets::Id name, float x, float y, unsigned alpha = 255, fl
     Tex3DS_SubTexture sub{u16(width),       u16(label->h),          label->x / w,
                           1 - label->y / h, (label->x + width) / w, 1 - (label->y + label->h) / h};
     CtrNative::DrawImage({&atlas.gpu, &sub}, std::round(x), std::round(y),
-                         C2D_Color32((tint >> 16) & 255, (tint >> 8) & 255, tint & 255, alpha), scale, scale);
+                         TouhouCtr::Rgba((tint >> 16) & 255, (tint >> 8) & 255, tint & 255, alpha), scale, scale);
 }
 void DrawCenteredInLayer(CtrRecordsAssets::Id name, float cx, float cy, bool selected, float opacity)
 {
@@ -84,7 +84,7 @@ void DrawCaptionCell(CtrRecordsAssets::Id name, float x, float y, bool active, u
 }
 void Line(float x0, float y, float x1, unsigned color)
 {
-    C2D_DrawRectSolid(x0, y, 0, x1 - x0, 1, color);
+    CtrNative::ScreenBatch::Solid(x0, y, 0, x1 - x0, 1, color);
 }
 
 void DifficultyEdges(float *left, float *width)
@@ -154,22 +154,22 @@ constexpr float SpellHeaderY = 33;
 constexpr float HeaderScale = LabelScale;
 unsigned Rule(float opacity)
 {
-    return C2D_Color32(120, 60, 60, unsigned(255 * opacity));
+    return TouhouCtr::Rgba(120, 60, 60, unsigned(255 * opacity));
 }
 void Move(const CtrRecordsPanel::View &view, bool lower)
 {
-    C2D_ViewReset();
-    C2D_ViewTranslate((lower ? view.LowerSlide() : view.slide) * LabelScale, 0);
+    CtrNative::ScreenBatch::Translate();
+    CtrNative::ScreenBatch::Translate((lower ? view.LowerSlide() : view.slide) * LabelScale, 0);
 }
 
 void DrawSpellCards(C3D_RenderTarget *top, C3D_RenderTarget *bottom, CtrRecordsPanel::View view)
 {
     using namespace CtrRecordsPanel;
     const float opacity = view.opacity;
-    C2D_SceneBegin(top);
+    CtrNative::ScreenBatch::Begin(top);
     Move(view, false);
     Label(CtrRecordsAssets::Id::SmallSpellcards, HeaderX, SpellHeaderY, unsigned(255 * opacity), HeaderScale);
-    C2D_SceneBegin(bottom);
+    CtrNative::ScreenBatch::Begin(bottom);
     Move(view, true);
     // The caption "SPELL CARD No.00" is 16 characters.
     Line((Left + 14 * 16 * CaptionScale + 12) * LabelScale, (SectionTop(0) + Caption / 2) * LabelScale,
@@ -180,7 +180,7 @@ void DrawBoard(C3D_RenderTarget *top, C3D_RenderTarget *bottom, CtrRecordsPanel:
 {
     using namespace CtrRecordsPanel;
     const float opacity = view.opacity;
-    C2D_SceneBegin(top);
+    CtrNative::ScreenBatch::Begin(top);
     Move(view, false);
     const unsigned alpha = unsigned(255 * opacity);
     auto name = CtrRecordsAssets::DifficultyIds[board.difficulty];
@@ -188,11 +188,11 @@ void DrawBoard(C3D_RenderTarget *top, C3D_RenderTarget *bottom, CtrRecordsPanel:
     const float difficultyWidth = LabelLayerWidth(name);
     name = CtrRecordsAssets::HeaderIds[board.character * 2 + board.shot];
     Label(name, HeaderX + (difficultyWidth + 20) * LabelScale, HeaderY, alpha, LabelScale);
-    Line(40 + RankX / 2, (TableTop - 6) / 2, 40 + 412 / 2.f, C2D_Color32(255, 192, 192, unsigned(110 * opacity)));
+    Line(40 + RankX / 2, (TableTop - 6) / 2, 40 + 412 / 2.f, TouhouCtr::Rgba(255, 192, 192, unsigned(110 * opacity)));
     if (!controlsShown)
         return;
 
-    C2D_SceneBegin(bottom);
+    CtrNative::ScreenBatch::Begin(bottom);
     Move(view, true);
     const unsigned rule = Rule(opacity);
     static constexpr CtrRecordsAssets::Id captionLabels[] = {CtrRecordsAssets::Id::CaptionDifficulty,
@@ -237,8 +237,8 @@ void CtrRecordsPanel::Draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
         return;
     if (titleShown)
     {
-        C2D_ViewReset();
-        C2D_SceneBegin(top);
+        CtrNative::ScreenBatch::Translate();
+        CtrNative::ScreenBatch::Begin(top);
         CtrRecordHeadings::Draw(HeadingId::Records, 52, titleY + 4, 0xffffffff, 300);
         CtrRecordHeadings::Draw(HeadingId::Subtitle, 65, titleY + 19, 0xffffffff, 280);
     }
@@ -246,7 +246,7 @@ void CtrRecordsPanel::Draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
         DrawBoard(top, bottom, boardShown.view);
     if (spellShown.on)
         DrawSpellCards(top, bottom, spellShown.view);
-    C2D_ViewReset();
+    CtrNative::ScreenBatch::Translate();
 }
 
 CtrRecordsPanel::Hit CtrRecordsPanel::Touch(int x, int y)

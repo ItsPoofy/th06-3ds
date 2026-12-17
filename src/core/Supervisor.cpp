@@ -1,5 +1,6 @@
 #ifdef __3DS__
 #include "platform/3ds/gameplay/GameplayHud.hpp"
+#include <touhou_ctr/Log.hpp>
 #endif
 #include "core/Supervisor.hpp"
 #include "animation/AnmManager.hpp"
@@ -93,6 +94,8 @@ ChainCallbackResult Supervisor::OnUpdate(Supervisor *s)
     if (changedScene)
     {
 #ifdef __3DS__
+        TouhouCtr::Log::Scene("scene %d -> %d", int(s->wantedState), int(s->curState));
+        TouhouCtr::Log::Memory("scene %d", int(s->curState));
         // Keep the outgoing displays intact until the incoming scene is drawn.
         g_AnmManager->FlushVertexBuffer();
         GameWindow::Present();
@@ -332,7 +335,19 @@ ZunResult Supervisor::AddedCallback(Supervisor *s)
         return ZUN_ERROR;
     }
 
-    g_AnmManager->LoadSurface(0, "data/title/th06logo.jpg");
+    TouhouCtr::Log::Startup("Loading splash");
+    if (g_AnmManager->LoadSurface(0, "data/title/th06logo.jpg") != ZUN_SUCCESS)
+    {
+        TouhouCtr::Log::Error("Could not load th06logo.jpg");
+    }
+    g_AnmManager->CopySurfaceToBackBuffer(0, 0, 0, 0, 0);
+
+#ifdef __3DS__
+    static_cast<CtrRenderer *>(g_GfxBackend)->CompleteScene();
+#endif
+    g_GfxBackend->SwapBuffers();
+    TouhouCtr::Log::Startup("First splash frame submitted");
+
     g_AnmManager->CopySurfaceToBackBuffer(0, 0, 0, 0, 0);
 
 #ifdef __3DS__
@@ -340,13 +355,7 @@ ZunResult Supervisor::AddedCallback(Supervisor *s)
 #endif
     g_GfxBackend->SwapBuffers();
 
-    g_AnmManager->CopySurfaceToBackBuffer(0, 0, 0, 0, 0);
-
-#ifdef __3DS__
-    static_cast<CtrRenderer *>(g_GfxBackend)->CompleteScene();
-#endif
-    g_GfxBackend->SwapBuffers();
-
+    TouhouCtr::Log::Startup("Splash frames submitted");
     g_AnmManager->ReleaseSurface(0);
 
     s->startupTimeBeforeMenuMusic = SDL_GetTicks();
@@ -355,8 +364,13 @@ ZunResult Supervisor::AddedCallback(Supervisor *s)
     g_Rng.Initialize((u16)std::time(NULL));
 
 #ifdef __3DS__
+    TouhouCtr::Log::Startup("Loading sound effects");
     if (g_SoundPlayer.InitSoundBuffers() != ZUN_SUCCESS)
+    {
+        TouhouCtr::Log::Error("Sound effect initialization failed");
         return ZUN_ERROR;
+    }
+    TouhouCtr::Log::Startup("Loading text and menu assets");
 #else
     g_SoundPlayer.InitSoundBuffers();
 #endif

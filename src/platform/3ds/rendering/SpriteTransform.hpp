@@ -1,7 +1,7 @@
 #pragma once
 #include "core/ZunMath.hpp"
 #include "platform/3ds/rendering/SpriteVertex.hpp"
-#include <touhou_ctr/PixelMath.hpp>
+#include <touhou_ctr/SpriteRun.hpp>
 
 namespace CtrSpriteTransform
 {
@@ -9,46 +9,9 @@ using TouhouCtr::RotationFor;
 using TouhouCtr::RoundPixel;
 using PixelGrid = TouhouCtr::PixelGrid<RoundPixel>;
 
-// Only for viewport-sized positions whose four edges are nonnegative.
-inline void RoundPositiveEdges(const ZunVec3 &pos, float halfWidth, float halfHeight, float &left, float &right,
-                               float &top, float &bottom)
+using TouhouCtr::RoundPositiveEdges;
+struct BulletShape : TouhouCtr::RotatedShape<ZunVec2>
 {
-    constexpr float bias = 0x1p23f;
-    left = (pos.x - halfWidth + bias) - bias;
-    right = (pos.x + halfWidth + bias) - bias;
-    top = (pos.y - halfHeight + bias) - bias;
-    bottom = (pos.y + halfHeight + bias) - bias;
-}
-
-
-// A bullet usually keeps its heading and dimensions while moving. Cache
-// just the local corners, leaving translation and clipping live each draw.
-struct BulletShape
-{
-    float angle, width, height;
-    ZunVec2 corners[4];
-
-    void Update(float heading, float scaledWidth, float scaledHeight)
-    {
-        // Only nonzero rotations use this path, so zero initialization is invalid.
-        if (angle == heading && width == scaledWidth && height == scaledHeight)
-            return;
-        angle = heading;
-        width = scaledWidth;
-        height = scaledHeight;
-        const auto rotation = RotationFor(angle);
-        const float halfWidth = RoundPixel(width * 0.5f);
-        const float halfHeight = RoundPixel(height * 0.5f);
-        const auto corner = [&](float x, float y) {
-            x -= 0.5f;
-            y -= 0.5f;
-            return ZunVec2(x * rotation.cosine + y * rotation.sine, -x * rotation.sine + y * rotation.cosine);
-        };
-        corners[0] = corner(-halfWidth, -halfHeight);
-        corners[1] = corner(halfWidth, -halfHeight);
-        corners[2] = corner(-halfWidth, halfHeight);
-        corners[3] = corner(halfWidth, halfHeight);
-    }
 };
 
 // The engine's centered quad has corners (+/-halfSize.x,+/-halfSize.y,0).

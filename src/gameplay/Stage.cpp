@@ -1,4 +1,5 @@
 #ifdef __3DS__
+#include <touhou_ctr/Log.hpp>
 #include "platform/3ds/system/Runtime.hpp"
 #endif
 #ifdef __3DS__
@@ -436,7 +437,7 @@ void Stage::CutChain()
 ZunResult Stage::LoadStageData(const char *anmpath, const char *stdpath)
 {
 #ifdef __3DS__
-    CtrRuntime::LoadingCheckpoint("background loading", g_GameManager.currentStage);
+    TouhouCtr::Log::Memory("stage %d: background loading", g_GameManager.currentStage);
 #endif
 
     RawStageObject *curObj;
@@ -506,7 +507,7 @@ ZunResult Stage::LoadStageData(const char *anmpath, const char *stdpath)
     stageTransforms.clear();
     stageTransforms.resize(this->quadCount);
     CtrStageDepth::Prepare(*this);
-    CtrRuntime::LoadingCheckpoint("background ready", g_GameManager.currentStage);
+    TouhouCtr::Log::Memory("stage %d: background ready", g_GameManager.currentStage);
 #endif
     return ZUN_SUCCESS;
 }

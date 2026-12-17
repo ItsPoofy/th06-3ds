@@ -17,11 +17,14 @@ class FixedStepClock
         pending += (now - previous) * 60;
         previous = now;
     }
-    bool ConsumeStep()
+    bool ConsumeStep(bool catchUp)
     {
         if (!frequency || pending < frequency)
             return false;
         pending -= frequency;
+        // Menus discard missed ticks. Gameplay retains them for catch-up.
+        if (!catchUp && pending >= frequency)
+            pending %= frequency;
         return true;
     }
 

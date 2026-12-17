@@ -1,3 +1,4 @@
+#include "platform/3ds/rendering/NativeImage.hpp"
 #include "platform/3ds/menu/MenuSlots.hpp"
 #include "platform/3ds/menu/MenuTiming.hpp"
 #include "platform/3ds/menu/PracticeSelection.hpp"
@@ -88,7 +89,7 @@ void QueueTopSprite(const AnmVm &vm)
     // Additive VMs keep the texture's color; the others are tinted by theirs.
     const unsigned a = vm.color >> 24, r = vm.flags.colorOp ? 255 : (vm.color >> 16) & 255,
                    g = vm.flags.colorOp ? 255 : (vm.color >> 8) & 255, b = vm.flags.colorOp ? 255 : vm.color & 255;
-    queued.color = C2D_Color32(r, g, b, a);
+    queued.color = TouhouCtr::Rgba(r, g, b, a);
     topSprites.push_back(queued);
 }
 void DrawSprite(const AnmVm &source, float x, float y, float sx, float sy, bool force = false, unsigned alpha = 255)
@@ -351,7 +352,7 @@ void CtrSelection::DrawBottomPortraits(C3D_RenderTarget *bottom)
     CtrSelectionReturn::DrawBottom(bottom);
     if (state != STATE_CHARACTER_SELECT && state != STATE_SHOT_SELECT && !AfterShot(state))
         return;
-    C2D_SceneBegin(bottom);
+    CtrNative::ScreenBatch::Begin(bottom);
     const bool choosing = state == STATE_CHARACTER_SELECT;
     const int character = choosing ? selected : g_GameManager.character;
     // The setup page has the lower screen to itself; the portraits fade as it enters and returns.
@@ -373,17 +374,15 @@ void CtrSelection::DrawTop(C3D_RenderTarget *top)
     CtrSelectionReturn::DrawTop(top);
     if (state == STATE_STARTUP)
         return;
-    C2D_SceneBegin(top);
+    CtrNative::ScreenBatch::Begin(top);
     for (const auto &sprite : topSprites)
     {
-        C2D_ImageTint tint;
-        C2D_PlainImageTint(&tint, sprite.color, 1);
-        C2D_SetTintMode(C2D_TintMult);
+        TouhouCtr::Tint tint;
+        tint = {sprite.color};
         const float w = sprite.sub.width * sprite.sx, h = sprite.sub.height * sprite.sy;
-        C2D_DrawImageAt({sprite.texture, &sprite.sub}, sprite.x - w * .5f, sprite.y - h * .5f, 0, &tint, sprite.sx,
+        CtrNative::ScreenBatch::Blit({sprite.texture, &sprite.sub}, sprite.x - w * .5f, sprite.y - h * .5f, tint, sprite.sx,
                         sprite.sy);
     }
-    C2D_SetTintMode(C2D_TintSolid);
     const unsigned sceneOpacity = CtrPresentation::SceneOpacity();
     if (state == STATE_PRACTICE_TYPE)
     {
@@ -396,7 +395,7 @@ void CtrSelection::DrawTop(C3D_RenderTarget *top)
             snprintf(name, sizeof(name), "description%d", difficulty);
             CtrSelectionArt::Draw(CtrSelectionArt::DifficultyName(difficulty), 200 + 400 * p, 0,
                                   CtrSelectionArt::DifficultyColor(difficulty, alpha), true);
-            CtrSelectionArt::Draw(name, 200 + 400 * p, 96, C2D_Color32(255, 255, 255, alpha), true);
+            CtrSelectionArt::Draw(name, 200 + 400 * p, 96, TouhouCtr::Rgba(255, 255, 255, alpha), true);
         }
         CtrPracticeMenu::DrawTop();
         return;
@@ -425,7 +424,7 @@ void CtrSelection::DrawTop(C3D_RenderTarget *top)
         const unsigned alpha = state == STATE_DIFFICULTY_SELECT ? unsigned(labelAlpha * enter)
                                                                 : unsigned(sceneOpacity * (1 - difficultySlide));
         CtrSelectionArt::Draw(name, (state == STATE_DIFFICULTY_SELECT ? 200 : 200 - 120 * difficultySlide) + typeShift,
-                              96, C2D_Color32(255, 255, 255, alpha), true);
+                              96, TouhouCtr::Rgba(255, 255, 255, alpha), true);
     }
 
     if (state == STATE_CHARACTER_SELECT || state == STATE_SHOT_SELECT || AfterShot(state))
@@ -451,7 +450,7 @@ void DrawDifficultyCards(int count, int highlighted, float slide, unsigned alpha
     {
         const int d = custom ? i : extra ? 4 : i;
         const bool highlight = i == highlighted;
-        const unsigned shade = highlight ? 255 : 140, tint = C2D_Color32(shade, shade, shade, alpha);
+        const unsigned shade = highlight ? 255 : 140, tint = TouhouCtr::Rgba(shade, shade, shade, alpha);
         const unsigned color = CtrSelectionArt::DifficultyColor(d, (highlight ? 255 : 190) * alpha / 255);
         if (custom)
         {

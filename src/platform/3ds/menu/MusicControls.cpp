@@ -43,7 +43,7 @@ unsigned buttonColors[3]{};
 void Text(const char *text, float x, float y, unsigned color, bool centered = false)
 {
     const unsigned alpha = unsigned((color >> 24) * CtrPresentation::SceneOpacity() / 255);
-    CtrMenuTypeface::Draw(text, x, y, CtrUiTextStyles::ReplayBody, C2D_Color32(color >> 16, color >> 8, color, alpha),
+    CtrMenuTypeface::Draw(text, x, y, CtrUiTextStyles::ReplayBody, TouhouCtr::Rgba(color >> 16, color >> 8, color, alpha),
                           300, centered);
 }
 
@@ -59,7 +59,7 @@ void DrawGauge()
     const float fraction =
         playingSnapshot && durationSnapshot > 0 ? std::clamp(secondsSnapshot / durationSnapshot, 0.f, 1.f) : 0;
     const float boundary = std::round(left + (right - left) * fraction);
-    const unsigned color = C2D_Color32(255, 255, 255, CtrPresentation::SceneOpacity());
+    const unsigned color = TouhouCtr::Rgba(255, 255, 255, CtrPresentation::SceneOpacity());
     auto segment = [&](int sourceX, float x, float width) {
         if (width <= 0)
             return;
@@ -96,8 +96,8 @@ void CtrMusicControls::DrawNative(C3D_RenderTarget *bottom)
     shown = false;
     if (!CtrMenuTypeface::Initialize())
         return;
-    C2D_SceneBegin(bottom);
-    C2D_ViewReset();
+    CtrNative::ScreenBatch::Begin(bottom);
+    CtrNative::ScreenBatch::Translate();
     DrawGauge();
     char elapsed[TimeChars] = "--:--", total[TimeChars] = "--:--";
     if (playingSnapshot)

@@ -1,3 +1,4 @@
+#include "platform/3ds/rendering/NativeImage.hpp"
 #include "platform/3ds/rendering/MenuLayer.hpp"
 bool CtrMenuLayer::Initialize()
 {
@@ -31,6 +32,6 @@ void CtrMenuLayer::Draw(C3D_RenderTarget *bottom)
     if (!visible)
         return;
     Tex3DS_SubTexture sub{320, 240, 0, 240.f / 256, 320.f / 512, 0};
-    C2D_SceneBegin(bottom);
-    C2D_DrawImageAt({&texture, &sub}, 0, 0, 0);
+    CtrNative::ScreenBatch::Begin(bottom);
+    CtrNative::ScreenBatch::Blit({&texture, &sub}, 0, 0);
 }

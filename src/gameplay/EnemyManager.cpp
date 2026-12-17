@@ -1,4 +1,5 @@
 #include "gameplay/EnemyManager.hpp"
+#include "platform/3ds/diagnostics/ProfileSection.hpp"
 #ifdef __3DS__
 #include "practice/Th06Run.hpp"
 #include "practice/Completion.hpp"
@@ -549,7 +550,10 @@ ChainCallbackResult EnemyManager::OnUpdate(EnemyManager *mgr)
     Practice::Th06Run::BeforeTimeline();
     if (!Practice::Completion::Active())
 #endif
+    {
+        TH06_PROFILE_SECTION(timing, EnemyTimeline);
         mgr->RunEclTimeline();
+    }
     // ECL may spawn enemies, so the end is reread to keep slot order.
     for (enemyIdx = mgr->liveSlots.first, curEnemy = mgr->enemies + enemyIdx; (unsigned)enemyIdx < mgr->liveSlots.end;
          enemyIdx++, curEnemy++)
@@ -559,7 +563,10 @@ ChainCallbackResult EnemyManager::OnUpdate(EnemyManager *mgr)
             continue;
         }
         activeEnemyCount++;
-        curEnemy->Move();
+        {
+            TH06_PROFILE_SECTION(timing, EnemyMove);
+            curEnemy->Move();
+        }
 
         curEnemy->ClampPos();
         const auto &sprite = *curEnemy->primaryVm.sprite;
@@ -593,21 +600,30 @@ ChainCallbackResult EnemyManager::OnUpdate(EnemyManager *mgr)
 #endif
             }
         }
-        if (g_EclManager.RunEcl(curEnemy) == ZUN_ERROR)
+        bool eclFailed;
+        {
+            TH06_PROFILE_SECTION(timing, EnemyScripts);
+            eclFailed = g_EclManager.RunEcl(curEnemy) == ZUN_ERROR;
+        }
+        if (eclFailed)
         {
             curEnemy->flags.active = 0;
             curEnemy->Despawn();
             continue;
         }
         curEnemy->ClampPos();
-        curEnemy->primaryVm.color = curEnemy->color;
-        g_AnmManager->ExecuteScript(&curEnemy->primaryVm);
-        curEnemy->color = curEnemy->primaryVm.color;
-        for (enemyVmIdx = 0; enemyVmIdx < 8; enemyVmIdx++)
         {
-            if (0 <= curEnemy->vms[enemyVmIdx].anmFileIndex && g_AnmManager->ExecuteScript(&curEnemy->vms[enemyVmIdx]))
+            TH06_PROFILE_SECTION(timing, EnemyAnimation);
+            curEnemy->primaryVm.color = curEnemy->color;
+            g_AnmManager->ExecuteScript(&curEnemy->primaryVm);
+            curEnemy->color = curEnemy->primaryVm.color;
+            for (enemyVmIdx = 0; enemyVmIdx < 8; enemyVmIdx++)
             {
-                curEnemy->vms[enemyVmIdx].anmFileIndex = -1;
+                if (0 <= curEnemy->vms[enemyVmIdx].anmFileIndex &&
+                    g_AnmManager->ExecuteScript(&curEnemy->vms[enemyVmIdx]))
+                {
+                    curEnemy->vms[enemyVmIdx].anmFileIndex = -1;
+                }
             }
         }
         local_8 = false;

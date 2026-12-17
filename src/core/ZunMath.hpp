@@ -1,5 +1,7 @@
 #pragma once
 
+#include <touhou_ctr/Perspective.hpp>
+
 #include "core/ZunEndian.hpp"
 #include "core/inttypes.hpp"
 #include <cmath>
@@ -449,31 +451,10 @@ inline ZunMatrix createViewMatrix(const ZunVec3 &camera, const ZunVec3 &target, 
 // Sets matrix mode to projection and clobbers current matrix
 inline ZunMatrix perspectiveMatrixFromFOV(f32 verticalFOV, f32 aspectRatio, f32 nearPlane, f32 farPlane)
 {
-    // D3D has pixels at integer locations, but OpenGL uses half integer pixels. This may need correction
-    // https://www.slideshare.net/slideshow/opengl-32-and-more/2172343
-    // There are some other clip space differences between D3D and OpenGL, but they shouldn't matter for EoSD
-
-    // This should be uncommented if pixel off-by-one errors show up
-    // g_glFuncTable.glTranslatef(0.5f / GAME_WINDOW_WIDTH, 0.5f / GAME_WINDOW_HEIGHT, 0.0f);
-
-    f32 vertical = ZUN_TANF(verticalFOV / 2) * nearPlane;
-    f32 horizontal = vertical * aspectRatio;
-    f32 zScale = (farPlane + nearPlane) / (farPlane - nearPlane);
-
-    ZunMatrix perspectiveMatrix;
-
-    std::memset(perspectiveMatrix.m, 0, sizeof(perspectiveMatrix.m));
-
-    perspectiveMatrix.m[0][0] = nearPlane / horizontal;
-    perspectiveMatrix.m[1][1] = nearPlane / vertical;
-
-    perspectiveMatrix.m[2][2] = zScale;
-    perspectiveMatrix.m[3][2] = -nearPlane * zScale - nearPlane;
-
-    perspectiveMatrix.m[2][3] = 1.0f;
-    perspectiveMatrix.m[3][3] = 0.0f;
-
-    return perspectiveMatrix;
+    ZunMatrix projection;
+    TouhouCtr::Perspective<TouhouCtr::ClipDepth::MinusOneToOne>(
+        projection.m, verticalFOV, aspectRatio, nearPlane, farPlane);
+    return projection;
 }
 
 ZunMatrix inverseViewportMatrix();

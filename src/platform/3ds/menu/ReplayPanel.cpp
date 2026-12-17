@@ -1,3 +1,4 @@
+#include "platform/3ds/rendering/NativeImage.hpp"
 #include "platform/3ds/menu/ReplayPanel.hpp"
 #include "../../../../assets/ui-font/text_styles.hpp"
 #include "platform/3ds/menu/ReplayNames.hpp"
@@ -47,7 +48,7 @@ int entryFrame = 0;
 float opacity = 0;
 unsigned Color(unsigned rgb, float alpha)
 {
-    return C2D_Color32(rgb >> 16, (rgb >> 8) & 255, rgb & 255, unsigned(255 * std::clamp(alpha, 0.f, 1.f)));
+    return TouhouCtr::Rgba(rgb >> 16, (rgb >> 8) & 255, rgb & 255, unsigned(255 * std::clamp(alpha, 0.f, 1.f)));
 }
 std::string Name(const ReplayHeader &header)
 {
@@ -97,12 +98,12 @@ void Label(HeadingId name, float x, int y, unsigned color, bool centered = false
 }
 void Arrow(float x, int y, unsigned color)
 {
-    C2D_DrawTriangle(x, y, color, x + 6, y + 4, color, x, y + 8, color, 0);
+    CtrNative::ScreenBatch::Triangle(x, y, x + 6, y + 4, x, y + 8, color);
 }
 void Rule(float left, int y, float right, float alpha)
 {
     if (right > left)
-        C2D_DrawRectSolid(std::round(left), y, 0, std::round(right - left), 1, Color(0x783c3c, alpha));
+        CtrNative::ScreenBatch::Solid(std::round(left), y, 0, std::round(right - left), 1, Color(0x783c3c, alpha));
 }
 bool ListHidden()
 {
@@ -124,7 +125,7 @@ void ListBox()
 }
 void List(C3D_RenderTarget *top)
 {
-    C2D_SceneBegin(top);
+    CtrNative::ScreenBatch::Begin(top);
     Label(HeadingId::ReplayTitle, 172, 8, Color(White, opacity), true);
     Label(HeadingId::ReplaySubtitle, 172, 23, Color(White, opacity), true);
     if (ListHidden())
@@ -178,7 +179,7 @@ void Choices(float alpha)
 }
 void SaveScreen(C3D_RenderTarget *bottom)
 {
-    C2D_SceneBegin(bottom);
+    CtrNative::ScreenBatch::Begin(bottom);
     const auto white = Color(White, opacity);
     auto label = HeadingId::ChooseSlot;
     if (shown.state == RESULT_SCREEN_STATE_SAVE_REPLAY_QUESTION)
@@ -270,7 +271,7 @@ void Details(const Snapshot &detail, float alpha)
 {
     if (!detail.visible || !detail.count || alpha <= 0)
         return;
-    C2D_ViewReset();
+    CtrNative::ScreenBatch::Translate();
     const auto white = Color(White, alpha);
     const auto &replay = detail.selectedHeader;
     const std::string date = Date(replay);
@@ -299,7 +300,7 @@ void Details(const Snapshot &detail, float alpha)
     Rule(Left, Spacing(CtrReplayStageGrid(detail.stagePresent)).divider, Right, alpha);
     Label(HeadingId::ReplayPlay, 94, 196, white, true);
     Label(HeadingId::ReplayBack, 226, 196, Color(White, alpha * Dimmed / 255), true);
-    C2D_ViewReset();
+    CtrNative::ScreenBatch::Translate();
 }
 void Advance()
 {
@@ -426,8 +427,8 @@ void CtrReplayPanel::DrawBackground(C3D_RenderTarget *top)
 {
     if (!shown.visible || shown.saving || !shown.count)
         return;
-    C2D_ViewReset();
-    C2D_SceneBegin(top);
+    CtrNative::ScreenBatch::Translate();
+    CtrNative::ScreenBatch::Begin(top);
     const int character = shown.selectedHeader.shottypeChara / 2;
     const float progress = CtrMenuTiming::Progress(lower.frame * 3);
     const bool changing = progress < 1 && lower.previous.visible && lower.previous.count &&
@@ -445,16 +446,16 @@ void CtrReplayPanel::Draw(C3D_RenderTarget *top, C3D_RenderTarget *bottom)
         lower.Reset();
         return;
     }
-    C2D_ViewReset();
+    CtrNative::ScreenBatch::Translate();
     List(top);
-    C2D_SceneBegin(bottom);
+    CtrNative::ScreenBatch::Begin(bottom);
     if (shown.saving)
         SaveScreen(bottom);
     else
     {
         Details(shown, opacity);
-        C2D_ViewReset();
+        CtrNative::ScreenBatch::Translate();
         CtrReplayFlow::DrawConfirmation();
     }
-    C2D_ViewReset();
+    CtrNative::ScreenBatch::Translate();
 }

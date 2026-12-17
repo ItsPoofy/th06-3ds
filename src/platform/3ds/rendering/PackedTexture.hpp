@@ -1,7 +1,8 @@
 #pragma once
-#include <citro2d.h>
+#include <touhou_ctr/ScreenTypes.hpp>
 #include "platform/3ds/system/AssetRoot.hpp"
 #include "platform/3ds/rendering/TextureFormat.hpp"
+#include <touhou_ctr/TextureFile.hpp>
 #include <utility>
 
 namespace CtrAssets
@@ -40,7 +41,7 @@ struct PackedTexture
     {
         Clear();
         u32 width = 0, height = 0;
-        ready = CtrTexture::Load(path, gpu, width, height);
+        ready = TouhouCtr::LoadTextureFile(path, gpu, width, height);
         if (ready)
             sub = {u16(width), u16(height), 0, 1, float(width) / gpu.width, 1 - float(height) / gpu.height};
         return ready;

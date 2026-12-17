@@ -45,7 +45,7 @@ struct ItemManager
 #endif
 
     Item items[513];
-    i32 nextIndex;
+    unsigned nextIndex;
     u32 itemCount = 0;
     SlotMask<513> activeItems;
 };

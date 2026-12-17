@@ -22,5 +22,5 @@ void CtrCharacterPortraits::Draw(int character, float slide, unsigned opacity)
         return;
     // The fitted foreground and enlarged left shadow share one native panel.
     CtrNative::DrawImage({&portrait.gpu, &portrait.sub}, character * 160.f + slide, 0,
-                         C2D_Color32(255, 255, 255, opacity));
+                         TouhouCtr::Rgba(255, 255, 255, opacity));
 }

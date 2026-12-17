@@ -1,5 +1,7 @@
+#include "platform/3ds/rendering/NativeImage.hpp"
 #include "platform/3ds/rendering/SceneComposition.hpp"
 #include "platform/3ds/rendering/SceneResolution.hpp"
+#include "platform/3ds/diagnostics/Diagnostics.hpp"
 #include "platform/3ds/menu/Presentation.hpp"
 #include "platform/3ds/menu/ReplayPanel.hpp"
 #include "platform/3ds/menu/RecordsPanel.hpp"
@@ -15,15 +17,23 @@
 #include "platform/3ds/menu/MusicControls.hpp"
 #include "platform/3ds/menu/SelectionArt.hpp"
 #include "platform/3ds/gameplay/OriginalBars.hpp"
+#include <touhou_ctr/FrameLifecycle.hpp>
+#include <touhou_ctr/ScreenBatch.hpp>
 namespace
 {
+void ClearTarget(C3D_RenderTarget *target, u32 color)
+{
+    CtrNative::ScreenBatch::Flush();
+    TouhouCtr::ClearTarget(target, color);
+    TouhouCtr::Profiler::NoteGpuEntries(TouhouCtr::Profiler::ComposePass);
+}
 void NativeBlend(bool premultiplied = false)
 {
     C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, premultiplied ? GPU_ONE : GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA,
                    GPU_ONE, GPU_ONE_MINUS_SRC_ALPHA);
 }
 // The world layer holds the playfield at OG scale; the UI layer holds the whole PC frame at 640x480.
-void DrawOriginalFrame(C3D_Tex &scene, C3D_RenderTarget *top)
+void DrawOriginalFrame(C3D_Tex &scene, C3D_RenderTarget *top, bool uiLayer)
 {
     const auto field = CtrSceneResolution::Playfield(CtrLayout::OriginalScale);
     Tex3DS_SubTexture world{u16(field.width),
@@ -32,84 +42,93 @@ void DrawOriginalFrame(C3D_Tex &scene, C3D_RenderTarget *top)
                             (field.bottom + field.height) / 512.f,
                             (field.left + field.width) / 1024.f,
                             field.bottom / 512.f};
-    C2D_SceneBegin(top);
-    C2D_DrawImageAt({&scene, &world}, CtrLayout::Left(), CtrLayout::Offset(), 0);
-    constexpr float uiLeft = CtrSceneResolution::UiLeft;
-    Tex3DS_SubTexture ui{640, 480, uiLeft / 1024, 480.f / 512, (uiLeft + 640) / 1024, 0};
-    C2D_Flush();
-    NativeBlend(true);
-    C2D_DrawImageAt({&scene, &ui}, CtrLayout::OriginalFrameLeft, 0, 0, nullptr, CtrLayout::OriginalScale,
-                    CtrLayout::OriginalScale);
-    C2D_Flush();
-    NativeBlend();
-    CtrOriginalBars::Draw(top);
+    CtrNative::ScreenBatch::Begin(top);
+    CtrNative::ScreenBatch::Blit({&scene, &world}, CtrLayout::Left(), CtrLayout::Offset());
+    if (uiLayer)
+    {
+        constexpr float uiLeft = CtrSceneResolution::UiLeft;
+        Tex3DS_SubTexture ui{640, 480, uiLeft / 1024, 480.f / 512, (uiLeft + 640) / 1024, 0};
+        CtrNative::ScreenBatch::Flush();
+        NativeBlend(true);
+        CtrNative::ScreenBatch::Blit({&scene, &ui}, CtrLayout::OriginalFrameLeft, 0, {}, CtrLayout::OriginalScale, CtrLayout::OriginalScale);
+        CtrNative::ScreenBatch::Flush();
+        NativeBlend();
+    }
+    CtrOriginalBars::Draw();
 }
 } // namespace
 void CtrSceneComposition::Draw(C3D_Tex &scene, CtrMenuLayer &menuLayer, C3D_RenderTarget *top, C3D_RenderTarget *bottom,
-                               bool gameplayLayout)
+                               bool gameplayLayout, bool uiLayer)
 {
     CtrPresentation::BeginPresentationFrame();
     CtrReplayPanel::BeginPresentationFrame();
-    C2D_Prepare();
-    C2D_ViewReset();
-    NativeBlend();
-    C2D_TargetClear(top, 0xff000000);
-    C2D_TargetClear(bottom, 0xff000000);
-    CtrPresentation::DrawBackground(top, bottom, gameplayLayout);
-    if (!gameplayLayout)
     {
-        CtrReplayPanel::DrawBackground(top);
-        CtrPresentation::DrawListBox(top);
+        TouhouCtr::Profiler::SectionScope timing(CtrDiagnostics::Section::ComposeBackground);
+        CtrNative::ScreenBatch::Translate();
+        NativeBlend();
+        ClearTarget(top, 0xff000000);
+        ClearTarget(bottom, 0xff000000);
+        CtrPresentation::DrawBackground(top, bottom, gameplayLayout);
+        if (!gameplayLayout)
+        {
+            CtrReplayPanel::DrawBackground(top);
+            CtrPresentation::DrawListBox(top);
+        }
     }
+    TouhouCtr::Profiler::SectionScope sceneTiming(CtrDiagnostics::Section::ComposeScene);
     if (gameplayLayout && CtrLayout::Original())
-        DrawOriginalFrame(scene, top);
+        DrawOriginalFrame(scene, top, uiLayer);
     else if (gameplayLayout)
     {
         const bool native = CtrLayout::Single();
         const float offset = CtrLayout::Offset(), scale = native ? 1.f : CtrLayout::Scale();
         const auto source = CtrSceneResolution::Playfield(native ? CtrLayout::WorldScale() : 1.f);
-        CtrDecorations::DrawPortrait(top);
+        CtrNative::ScreenBatch::Begin(top);
+        CtrDecorations::DrawPortrait();
+        CtrNative::ScreenBatch::Flush();
         Tex3DS_SubTexture sub{u16(source.width),
                               u16(source.height),
                               source.left / 1024.f,
                               (source.bottom + source.height) / 512.f,
                               (source.left + source.width) / 1024.f,
                               source.bottom / 512.f};
-        C2D_Image image{&scene, &sub};
-        C2D_SceneBegin(top);
+        TouhouCtr::ScreenImage image{&scene, &sub};
         const float left = native ? float((400 - source.width) / 2) : CtrLayout::Left();
-        C2D_DrawImageAt(image, left, offset, 0, nullptr, scale, scale);
-        if (native)
+        CtrNative::ScreenBatch::Blit(image, left, offset, {}, scale, scale);
+        if (native && uiLayer)
         {
             const float uiLeft = CtrSceneResolution::UiLeft;
             Tex3DS_SubTexture ui{384, 448, (uiLeft + 32) / 1024, 464.f / 512, (uiLeft + 416) / 1024, 16.f / 512};
-            C2D_Flush();
+            CtrNative::ScreenBatch::Flush();
             NativeBlend(true);
-            C2D_DrawImageAt({&scene, &ui}, CtrLayout::Left(), 0, 0, nullptr, CtrLayout::Scale(), CtrLayout::Scale());
-            C2D_Flush();
+            CtrNative::ScreenBatch::Blit({&scene, &ui}, CtrLayout::Left(), 0, {}, CtrLayout::Scale(), CtrLayout::Scale());
+            CtrNative::ScreenBatch::Flush();
             NativeBlend();
         }
         if (!CtrLayout::Single())
         {
-            C2D_SceneBegin(bottom);
-            C2D_DrawImageAt(image, CtrLayout::Left(false), offset - 240, 0, nullptr, scale, scale);
+            CtrNative::ScreenBatch::Flush();
+            CtrNative::ScreenBatch::Begin(bottom);
+            CtrNative::ScreenBatch::Blit(image, CtrLayout::Left(false), offset - 240, {}, scale, scale);
         }
     }
     else
     {
         const u16 width = CtrMenuCanvas::FullWidth() ? CtrMenuCanvas::Width : 640;
         Tex3DS_SubTexture sub{width, 480, 0, 480.0f / 512, float(width) / 1024, 0};
-        C2D_Image image{&scene, &sub};
+        TouhouCtr::ScreenImage image{&scene, &sub};
         // The menu target has premultiplied RGB. Apply its alpha once.
-        C2D_Flush();
+        CtrNative::ScreenBatch::Flush();
         NativeBlend(true);
-        C2D_SceneBegin(top);
-        C2D_DrawImageAt(image, CtrMenuCanvas::ScreenLeft(), 0, 0, nullptr, 0.5f, 0.5f);
-        C2D_Flush();
+        CtrNative::ScreenBatch::Begin(top);
+        CtrNative::ScreenBatch::Blit(image, CtrMenuCanvas::ScreenLeft(), 0, {}, 0.5f, 0.5f);
+        CtrNative::ScreenBatch::Flush();
         NativeBlend();
     }
+    sceneTiming.Stop();
     if (gameplayLayout)
     {
+        TouhouCtr::Profiler::SectionScope timing(CtrDiagnostics::Section::ComposeHud);
         CtrDecorations::DrawHitbox(top, bottom);
         CtrHud::Draw(scene, top, bottom);
         CtrPause::Draw(top, bottom);
@@ -117,11 +136,12 @@ void CtrSceneComposition::Draw(C3D_Tex &scene, CtrMenuLayer &menuLayer, C3D_Rend
     }
     else
     {
+        TouhouCtr::Profiler::SectionScope timing(CtrDiagnostics::Section::ComposeMenu);
         CtrSelection::DrawBottomPortraits(bottom);
-        C2D_Flush();
+        CtrNative::ScreenBatch::Flush();
         NativeBlend(true);
         menuLayer.Draw(bottom);
-        C2D_Flush();
+        CtrNative::ScreenBatch::Flush();
         NativeBlend();
         CtrPresentation::DrawMenu(bottom);
         CtrMusicControls::DrawNative(bottom);
@@ -131,6 +151,7 @@ void CtrSceneComposition::Draw(C3D_Tex &scene, CtrMenuLayer &menuLayer, C3D_Rend
         CtrPresentation::DrawContentFade(top, bottom);
         CtrHud::DrawMenuFps(top);
     }
+    TouhouCtr::Profiler::SectionScope timing(CtrDiagnostics::Section::ComposeOverlays);
     CtrPresentation::DrawOverlays(top, bottom);
     CtrPracticeReturn::DrawTransition(top, bottom);
     CtrRecordsFlow::EndPresentationFrame();
