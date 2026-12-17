@@ -1,7 +1,8 @@
-#include <touhou_ctr/Log.hpp>
 #include "platform/3ds/audio/AudioAssetFormat.hpp"
+#include <touhou_ctr/Log.hpp>
 #include <string>
 #include "platform/3ds/audio/NdspAudio.hpp"
+#include "platform/3ds/audio/SfxMixer.hpp"
 #include "platform/3ds/audio/SfxVoices.hpp"
 #include "platform/3ds/system/AssetPath.hpp"
 #include "platform/3ds/system/Settings.hpp"
@@ -111,10 +112,8 @@ std::string Path(const char *input, const char *ext)
 void Mix(int channel, float left, float right)
 {
     float mix[12]{};
-    if (channel == 0)
-        CtrSfx::SetMusicGain(left);
-    mix[0] = left;
-    mix[1] = right;
+    mix[0] = left * CtrSfxMixer::ChannelGain;
+    mix[1] = right * CtrSfxMixer::ChannelGain;
     ndspChnSetMix(channel, mix);
 }
 void ClearChannelsLocked()
@@ -124,7 +123,6 @@ void ClearChannelsLocked()
         ndspChnSetPaused(c, true);
         ndspChnWaveBufClear(c);
     }
-    CtrSfx::SetMusicGain(0);
     audio.clearedAt = ndspGetFrameCount();
 }
 void StopLocked()
@@ -173,7 +171,7 @@ bool Fill(unsigned slot)
 int StreamThread(void *)
 {
     if (SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH) != 0)
-        TouhouCtr::Log::Audio("%s", "NDSP: could not raise music refill thread priority");
+        TouhouCtr::Log::Error("NDSP: could not raise music refill thread priority");
     while (!audio.quit)
     {
         LightEvent_Wait(&audio.streamEvent);
@@ -212,7 +210,7 @@ int StreamThread(void *)
                     {
                         if (audio.nextBlock < audio.blocks.size() || audio.looping)
                         {
-                            TouhouCtr::Log::Audio("%s", "NDSP: music read failed");
+                            TouhouCtr::Log::Error("NDSP: music read failed");
                             StopLocked();
                         }
                         else if (!ndspChnIsPlaying(0) && !ndspChnIsPlaying(1))
@@ -233,10 +231,8 @@ bool CtrAudio::Initialize()
     const Result result = ndspInit();
     if (R_FAILED(result))
     {
-        char message[128];
-        std::snprintf(message, sizeof(message), "NDSP initialization failed (0x%08lX). Continuing without audio.",
-                      static_cast<unsigned long>(result));
-        TouhouCtr::Log::Audio("%s", message);
+        TouhouCtr::Log::Error("NDSP initialization failed (0x%08lX). Continuing without audio.",
+                              static_cast<unsigned long>(result));
         return false;
     }
     audio.lifecycle = Lifecycle::Starting;
@@ -272,7 +268,7 @@ bool CtrAudio::Initialize()
     }
     ndspSetCallback(OnAudioFrame, nullptr);
     audio.lifecycle = Lifecycle::Ready;
-    TouhouCtr::Log::Audio("%s", "NDSP: DSP-ADPCM music and 32-voice software-mixed PCM16 effects");
+    TouhouCtr::Log::Audio("NDSP: DSP-ADPCM music and 32-voice software-mixed PCM16 effects");
     return true;
 }
 void CtrAudio::Shutdown()
@@ -280,7 +276,7 @@ void CtrAudio::Shutdown()
     if (audio.lifecycle == Lifecycle::Off)
         return;
     audio.lifecycle = Lifecycle::Stopping;
-    TouhouCtr::Log::Audio("%s", "Audio shutdown: stopping workers");
+    TouhouCtr::Log::Audio("Audio shutdown: stopping workers");
     // DSP cancellation stops frame progress. Keep queued buffers alive through ndspExit.
     CtrSfx::StopForDspShutdown();
     audio.streamActive = false;
@@ -296,7 +292,7 @@ void CtrAudio::Shutdown()
     for (int ch = 0; ch < 24; ch++)
         ndspChnWaveBufClear(ch);
     // Keep the static callback valid until NDSP's own thread has stopped.
-    TouhouCtr::Log::Audio("%s", "Audio shutdown: stopping DSP");
+    TouhouCtr::Log::Audio("Audio shutdown: stopping DSP");
     ndspExit();
     ndspSetCallback(nullptr, nullptr);
     audio.lifecycle = Lifecycle::Off;
@@ -308,7 +304,7 @@ void CtrAudio::Shutdown()
             data = nullptr;
         }
     CtrSfx::ReleaseAfterDspShutdown();
-    TouhouCtr::Log::Audio("%s", "Audio shutdown complete");
+    TouhouCtr::Log::Audio("Audio shutdown complete");
 }
 bool CtrAudio::LoadMusic(const char *path)
 {
@@ -341,7 +337,7 @@ bool CtrAudio::LoadMusic(const char *path)
     }
     if (!ok)
     {
-        TouhouCtr::Log::Audio("%s", "NDSP: invalid music asset");
+        TouhouCtr::Log::Error("NDSP: invalid music asset");
         StopLocked();
         return false;
     }
@@ -373,10 +369,16 @@ namespace
 bool StartLocked(u32 firstBlock)
 {
     // The DSP must acknowledge queue clearing before those fixed buffers are reused.
+    const u32 waitStart = SDL_GetTicks();
     while (u32(ndspGetFrameCount() - audio.clearedAt) < 2)
     {
         if (audio.quit.load(std::memory_order_acquire) || aptShouldClose())
             return false;
+        if (SDL_GetTicks() - waitStart >= 1000)
+        {
+            TouhouCtr::Log::Error("Music stopped: DSP did not acknowledge the cleared queue");
+            return false;
+        }
         SDL_Delay(1);
     }
     audio.nextBlock = firstBlock;
@@ -424,7 +426,10 @@ bool CtrAudio::PlayMusic(bool loop)
         return false;
     audio.looping = loop;
     audio.playback = Playback::Playing;
-    return StartLocked(0);
+    if (StartLocked(0))
+        return true;
+    audio.playback = Playback::Stopped;
+    return false;
 }
 void CtrAudio::PauseMusic(bool pause)
 {
@@ -512,10 +517,8 @@ bool CtrAudio::LoadEffect(int id, const char *path, float gain)
         return true;
     if (CtrSettings::SoundPack() != 0 && CtrSfx::Load(id, Path(path, ".pcm").c_str(), gain))
         return true;
-    char error[256];
-    std::snprintf(error, sizeof(error), "NDSP: failed to load SFX %d: %s; linear free %lu KiB", id, filename.c_str(),
-                  static_cast<unsigned long>(linearSpaceFree() / 1024));
-    TouhouCtr::Log::Audio("%s", error);
+    TouhouCtr::Log::Error("NDSP: failed to load SFX %d: %s; linear free %lu KiB", id, filename.c_str(),
+                          static_cast<unsigned long>(linearSpaceFree() / 1024));
     return false;
 }
 void CtrAudio::PlayEffect(int id)
@@ -535,9 +538,7 @@ void CtrAudio::UpdateEffects()
     const u32 drops = ndspGetDroppedFrames();
     if (drops - reportedDrops >= 60)
     {
-        char message[96];
-        std::snprintf(message, sizeof(message), "NDSP: dropped audio frames %lu", static_cast<unsigned long>(drops));
-        TouhouCtr::Log::Audio("%s", message);
+        TouhouCtr::Log::Audio("NDSP: dropped audio frames %lu", static_cast<unsigned long>(drops));
         reportedDrops = drops;
     }
 }
