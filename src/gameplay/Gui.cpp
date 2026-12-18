@@ -619,6 +619,9 @@ ZunResult Gui::ActualAddedCallback()
         }
         break;
     }
+#ifdef __3DS__
+    this->PrefetchBossAnimations();
+#endif
     if (freshRun)
     {
         for (idx = 0; idx < ARRAY_SIZE_SIGNED(this->impl->vms); idx++)
@@ -806,6 +809,22 @@ void Gui::PrepareBossAnimations(i32 msgIdx) const
         g_AnmManager->LoadAnm(ANM_FILE_FACE_STAGE_A, "data/face12c.anm", ANM_OFFSET_FACE_STAGE_A);
     }
 }
+
+#ifdef __3DS__
+// Reads the files PrepareBossAnimations swaps in while the stage is loading.
+void Gui::PrefetchBossAnimations() const
+{
+    if (g_GameManager.currentStage == 6)
+    {
+        g_AnmManager->PrefetchAnm("data/eff06.anm");
+    }
+    else if (g_GameManager.currentStage == 7)
+    {
+        g_AnmManager->PrefetchAnm("data/eff07.anm");
+        g_AnmManager->PrefetchAnm("data/face12c.anm");
+    }
+}
+#endif
 
 #ifdef __3DS__
 void Gui::HideStageTitle() const
@@ -1884,6 +1903,7 @@ ZunResult Gui::DeletedCallback(Gui *gui)
 {
 #ifdef __3DS__
     CtrDialogue::ReleaseOverflow();
+    g_AnmManager->ReleasePrefetchedAnms();
 #endif
     g_AnmManager->ReleaseAnm(ANM_FILE_FACE_STAGE_A);
     g_AnmManager->ReleaseAnm(ANM_FILE_FACE_STAGE_B);

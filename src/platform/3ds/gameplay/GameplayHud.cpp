@@ -130,8 +130,8 @@ void Indicators()
                     : CtrDisplay::GetAlignment() == CtrDisplay::Alignment::Top    ? 140.f
                     : CtrDisplay::GetAlignment() == CtrDisplay::Alignment::Middle ? 220.f
                                                                                   : 4.f;
-    char name[24];
-    std::snprintf(name, sizeof(name), "difficulty%d", std::clamp(d, 0, 4));
+    char name[] = "difficulty0";
+    name[10] += std::clamp(d, 0, 4);
     CtrSelectionArt::DrawStatus(name, 7, y);
     CtrSelectionArt::DrawStage(g_GameManager.currentStage, d, 100, y);
 }
@@ -144,7 +144,9 @@ void CtrHud::DrawMenuFps(C3D_RenderTarget *top)
 }
 void CtrHud::SetFps(const char *text)
 {
-    std::snprintf(fpsText, sizeof(fpsText), "%s", text);
+    const size_t length = std::min(std::strlen(text), sizeof(fpsText) - 1);
+    std::memcpy(fpsText, text, length);
+    fpsText[length] = 0;
 }
 bool CtrHud::Initialize()
 {

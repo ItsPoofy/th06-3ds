@@ -17,6 +17,7 @@
 #include "gameplay/Player.hpp"
 #include "gameplay/GameManager.hpp"
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstring>
 namespace
@@ -41,11 +42,16 @@ int BossName(const AnmLoadedSprite *sprite = nullptr)
         if (file)
         {
             const char *name = reinterpret_cast<const char *>(file) + file->nameOffset;
-            static const char *faces[] = {"face03", "face05", "face06", "face08", "face09", "face10", "face12"};
+            // The first listed face found anywhere in the file name wins.
+            static const char faces[][3] = {"03", "05", "06", "08", "09", "10", "12"};
             static const int names[] = {2, 4, 5, 7, 8, 9, 10};
-            for (int i = 0; i < 7; i++)
-                if (strstr(name, faces[i]))
-                    return names[i];
+            int best = 7;
+            for (const char *face = strstr(name, "face"); face; face = strstr(face + 1, "face"))
+                for (int i = 0; i < best; i++)
+                    if (face[4] == faces[i][0] && face[5] == faces[i][1])
+                        best = i;
+            if (best < 7)
+                return names[best];
         }
     }
     if (miniboss && stage == 2)
@@ -80,8 +86,8 @@ float NameCardHeight(int index)
 }
 void Name(int index, bool right, unsigned alpha, float slide = 0)
 {
-    char name[24];
-    snprintf(name, sizeof(name), "name%d", index);
+    char name[16] = "name";
+    *std::to_chars(name + 4, name + sizeof(name) - 1, index).ptr = 0;
     const float width = CtrLayout::Left();
     const float x = (right ? 400.f - width : 0.f) + slide;
     // Overlay the translucent front.anm gradient on the lower portrait.
@@ -96,8 +102,8 @@ void Counters(bool right, int lives, int bombs, unsigned alpha = 255)
     if (!CtrSettings::Enabled(CtrSettings::Toggle::QuickInfo))
         return;
     char values[2][12];
-    snprintf(values[0], sizeof(values[0]), "%d", std::max(0, lives));
-    snprintf(values[1], sizeof(values[1]), "%d", std::max(0, bombs));
+    *std::to_chars(values[0], values[0] + 11, std::max(0, lives)).ptr = 0;
+    *std::to_chars(values[1], values[1] + 11, std::max(0, bombs)).ptr = 0;
     const float height = NameCardHeight(right ? BossName() : g_GameManager.character);
     const float y = 240 - height - 20;
     const float width = 44 + 14 * (std::strlen(values[0]) + std::strlen(values[1]));
@@ -108,11 +114,7 @@ void Counters(bool right, int lives, int bombs, unsigned alpha = 255)
         CtrSelectionArt::Draw(i == 0 ? "hud-life-star" : "hud-bomb-star", x, y, TouhouCtr::Rgba(255, 255, 255, alpha));
         x += 18;
         for (const char *digit = values[i]; *digit; digit++, x += 14)
-        {
-            char label[24];
-            snprintf(label, sizeof(label), "hud-digit%c", *digit);
-            CtrSelectionArt::Draw(label, x, y, TouhouCtr::Rgba(255, 255, 255, alpha));
-        }
+            CtrSelectionArt::DrawDigit(*digit - '0', x, y, 1, TouhouCtr::Rgba(255, 255, 255, alpha));
         x += 4;
     }
 }
@@ -303,8 +305,8 @@ void CtrDecorations::DrawPortrait()
     }
     if (CtrLayout::Single())
     {
-        char difficulty[24];
-        std::snprintf(difficulty, sizeof(difficulty), "difficulty%d", std::clamp(int(g_GameManager.difficulty), 0, 4));
+        char difficulty[] = "difficulty0";
+        difficulty[10] += std::clamp(int(g_GameManager.difficulty), 0, 4);
         CtrSelectionArt::DrawStatus(difficulty, CtrLayout::Left() * .5f, 0, 0xffffffff, true);
         CtrSelectionArt::DrawStage(g_GameManager.currentStage, g_GameManager.difficulty, 400 - CtrLayout::Left() * .5f,
                                    0, true);

@@ -201,17 +201,15 @@ struct Player
     {
         // Bombs can collect bullets far from the player. Otherwise reject
         // distant rows before loading the horizontal bounds.
-        const float bottom = center->y + size->y * 0.5f + 20.0f;
-        const float top = center->y - size->y * 0.5f - 20.0f;
-        const bool outside = hitboxTopLeft.y > bottom || hitboxBottomRight.y < top;
+        const TouhouCtr::GrazeAxis y(center->y, size->y);
+        const bool outside = y.Outside(hitboxTopLeft.y, hitboxBottomRight.y);
         if (outside && !bombCollisionBounds.count)
             return 0;
-        const float right = center->x + size->x * 0.5f + 20.0f;
-        const float left = center->x - size->x * 0.5f - 20.0f;
-        if (bombCollisionBounds.Intersects(left, top, right, bottom))
+        const TouhouCtr::GrazeAxis x(center->x, size->x);
+        if (bombCollisionBounds.Intersects(x.low, y.low, x.high, y.high))
             return 2;
         if (outside || playerState == PLAYER_STATE_DEAD || playerState == PLAYER_STATE_SPAWNING ||
-            hitboxTopLeft.x > right || hitboxBottomRight.x < left)
+            x.Outside(hitboxTopLeft.x, hitboxBottomRight.x))
             return 0;
         ScoreGraze(center);
         return 1;

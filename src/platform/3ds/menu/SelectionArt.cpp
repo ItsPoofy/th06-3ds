@@ -60,10 +60,10 @@ bool CtrSelectionArt::Initialize()
     }
     return true;
 }
-void CtrSelectionArt::DrawDigit(unsigned digit, float x, float y, float scale)
+void CtrSelectionArt::DrawDigit(unsigned digit, float x, float y, float scale, unsigned tint)
 {
     if (atlas.ready)
-        CtrNative::DrawImage({&atlas.gpu, &digits[digit]}, std::round(x), std::round(y), 0xffffffff, scale, scale);
+        CtrNative::DrawImage({&atlas.gpu, &digits[digit]}, std::round(x), std::round(y), tint, scale, scale);
 }
 void CtrSelectionArt::DrawStage(int stage, int difficulty, float x, float y, bool centered)
 {

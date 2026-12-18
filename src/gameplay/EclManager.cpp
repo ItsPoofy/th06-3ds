@@ -108,7 +108,8 @@ ZunResult EclManager::Load(const char *eclPath)
                 break;
             if (instruction->opCode == ECL_OPCODE_SPELLCARDSTART && length > 16 &&
                 std::memchr(instruction->args.spellcardStart.spellcardName, 0, length - 16))
-                TextHelper::Precache(instruction->args.spellcardStart.spellcardName, 15);
+                TextHelper::Precache(instruction->args.spellcardStart.spellcardName, 15,
+                                      TextHelper::FontRole::SpellTitle);
             instruction = (EclRawInstr *)((const u8 *)instruction + length);
         }
     }

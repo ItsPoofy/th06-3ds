@@ -461,6 +461,12 @@ struct AnmManager
 
     void ReleaseAnm(i32 anmIdx);
     ZunResult LoadAnm(i32 anmIdx, const char *path, i32 spriteIdxOffset);
+#ifdef __3DS__
+    // Boss dialogue replaces ANM files mid-stage. Reading them during stage loading
+    // lets LoadAnm adopt the file and texture without SD access or a GPU wait.
+    void PrefetchAnm(const char *path);
+    void ReleasePrefetchedAnms();
+#endif
     void ExecuteAnmIdx(AnmVm *vm, i32 anmFileIdx)
     {
         vm->anmFileIndex = anmFileIdx;
@@ -505,6 +511,16 @@ struct AnmManager
 #ifdef __3DS__
     GfxTextureHandle surfaceTextures[32]{};
     const char *deferredMenuImages[32]{};
+    // Each entry holds a heap ANM file and a renderer texture until LoadAnm takes
+    // both or ReleasePrefetchedAnms frees them. Extra prefetches two files.
+    struct PrefetchedAnm
+    {
+        const char *path;
+        AnmRawEntry *file;
+        GfxTextureHandle texture;
+        u32 width, height;
+    };
+    PrefetchedAnm prefetchedAnms[2]{};
 #endif
     //    SDL_Surface *surfacesBis[32];
     //    D3DXIMAGE_INFO surfaceSourceInfo[32];

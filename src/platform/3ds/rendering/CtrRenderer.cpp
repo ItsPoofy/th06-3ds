@@ -101,7 +101,6 @@ bool CtrRenderer::Start()
         TouhouCtr::Log::Error("Renderer: sprite pipeline failed");
         return false;
     }
-    pipeline.quads.EnableIndexedPackets();
     clipUniform = pipeline.ClipLocation();
     textureUniform = pipeline.TextureLocation();
     if (!menuLayer.Initialize())
@@ -334,7 +333,12 @@ void CtrRenderer::UpdateTextRows(i32 y, i32 width, i32 height, const u8 *rgba)
     auto &texture = bound->gpu;
     if (width > texture.width || height > texture.height - y)
         return;
-    FinishTextureReads();
+    // The submitted frame may still read these rows. Between frames, wait for the GPU
+    // only: opening the next frame here would also wait for VBlank mid-update.
+    if (frames.IsOpen())
+        FinishTextureReads();
+    else if (frames.CanRender())
+        gxCmdQueueWait(&__C3D_Context, -1);
     if (texture.fmt == GPU_RGBA8)
     {
         TouhouCtr::WriteRgba8Rect(texture, 0, y, width, height, rgba);
@@ -721,7 +725,8 @@ void CtrRenderer::DrawVertices(PrimitiveType type, i32 first, i32 count, bool qu
 }
 void CtrRenderer::KickRecorded()
 {
-    frames.StartRecorded(pipeline);
+    if (gameplayLayout)
+        frames.StartRecorded(pipeline);
 }
 void CtrRenderer::KickPassDraws()
 {
@@ -740,7 +745,14 @@ void CtrRenderer::SplitSegment()
 {
     if (frames.Queued() >= 16)
         FinishTextureReads();
-    frames.StartRecorded(pipeline, true);
+    // Keep menu draws and clears ordered on the dormant queue until presentation.
+    if (gameplayLayout || frames.Kicked())
+        frames.StartRecorded(pipeline, true);
+    else
+    {
+        C3D_FrameSplit(GX_CMDLIST_FLUSH);
+        frames.NoteSplit();
+    }
 }
 void CtrRenderer::SwapBuffers()
 {
@@ -760,6 +772,8 @@ void CtrRenderer::SwapBuffers()
     bool submitted;
     {
         TouhouCtr::Profiler::Scope wait(TouhouCtr::Profiler::Metric::GpuWait);
+        if (!gameplayLayout && (gspIsPresentPending(GSP_SCREEN_TOP) || gspIsPresentPending(GSP_SCREEN_BOTTOM)))
+            C3D_FrameSync();
         submitted = frames.SubmitDisplay(pipeline);
     }
     if (!submitted)

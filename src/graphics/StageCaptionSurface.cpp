@@ -54,20 +54,25 @@ std::vector<std::string> Wrap(TTF_Font *font, const std::string &text, int width
 }
 SDL_Rect InkBounds(SDL_Surface *surface)
 {
+    const Uint32 inked = surface->format->Amask;
     int left = surface->w, top = surface->h, right = 0, bottom = 0;
     for (int y = 0; y < surface->h; y++)
-        for (int x = 0; x < surface->w; x++)
-        {
-            Uint32 pixel;
-            std::memcpy(&pixel, static_cast<Uint8 *>(surface->pixels) + y * surface->pitch + x * 4, 4);
-            if (pixel & surface->format->Amask)
-            {
-                left = std::min(left, x);
-                right = std::max(right, x + 1);
-                top = std::min(top, y);
-                bottom = std::max(bottom, y + 1);
-            }
-        }
+    {
+        const auto *row =
+            reinterpret_cast<const Uint32 *>(static_cast<const Uint8 *>(surface->pixels) + y * surface->pitch);
+        int first = 0;
+        while (first < surface->w && !(row[first] & inked))
+            first++;
+        if (first == surface->w)
+            continue;
+        int end = surface->w;
+        while (!(row[end - 1] & inked))
+            end--;
+        left = std::min(left, first);
+        right = std::max(right, end);
+        top = std::min(top, y);
+        bottom = y + 1;
+    }
     return {left, top, std::max(0, right - left), std::max(0, bottom - top)};
 }
 }

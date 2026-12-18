@@ -93,47 +93,26 @@ i32 EffectManager::EffectCallbackStill(Effect *effect)
 
 i32 EffectManager::EffectUpdateCallback4(Effect *effect)
 {
-    f32 posMagnitude;
-    ZunVec3 posOffset;
-    f32 verticalAngle;
-    ZunMatrix local_54;
-    f32 horizontalAngle;
-    ZunVec3 normalizedPos;
-    f32 alpha;
-
-    effect->pos2.getNormalized(normalizedPos);
-
-    verticalAngle = ZUN_SINF(effect->angleRelated);
-    horizontalAngle = ZUN_COSF(effect->angleRelated);
-
-    effect->quaternion.x = normalizedPos.x * verticalAngle;
-    effect->quaternion.y = normalizedPos.y * verticalAngle;
-    effect->quaternion.z = normalizedPos.z * verticalAngle;
-    effect->quaternion.w = horizontalAngle;
-
-    local_54.FromQuaternion(effect->quaternion);
-
-    //    D3DXMatrixRotationQuaternion(&local_54, &effect->quaternion);
-
-    posOffset.x = normalizedPos.y * 1.0f - normalizedPos.z * 0.0f;
-    posOffset.y = normalizedPos.z * 0.0f - normalizedPos.x * 1.0f;
-    posOffset.z = normalizedPos.x * 0.0f - normalizedPos.y * 0.0f;
-
-    posMagnitude = posOffset.getMagnitude();
-
-    if (posMagnitude * posMagnitude < 0)
+    // The script sets pos2 after spawning. Only angle, radius and center
+    // change during the orbit, so normalize the basis on the first tick.
+    if (effect->timer == 0 && effect->timer.HasTicked())
     {
-        normalizedPos = ZunVec3(1.0f, 0.0f, 0.0f);
-    }
-    else
-    {
-        posOffset.getNormalized(posOffset);
-        //        D3DXVec3Normalize(&posOffset, &posOffset);
+        effect->pos2.getNormalized(effect->orbitAxis);
+        const auto &axis = effect->orbitAxis;
+        ZunVec3 perpendicular(axis.y - axis.z * 0.0f, axis.z * 0.0f - axis.x,
+                              axis.x * 0.0f - axis.y * 0.0f);
+        perpendicular.getNormalized(effect->orbitDirection);
     }
 
-    posOffset *= effect->unk_15c;
-    //    D3DXVec3TransformCoord(&posOffset, &posOffset, &local_54);
-    posOffset = local_54 * posOffset;
+    const float sine = ZUN_SINF(effect->angleRelated);
+    ZunVec4 rotation;
+    rotation.x = effect->orbitAxis.x * sine;
+    rotation.y = effect->orbitAxis.y * sine;
+    rotation.z = effect->orbitAxis.z * sine;
+    rotation.w = ZUN_COSF(effect->angleRelated);
+    ZunMatrix transform;
+    transform.FromQuaternion(rotation);
+    ZunVec3 posOffset = transform * (effect->orbitDirection * effect->unk_15c);
     posOffset.z *= 6.0f;
 
     effect->pos1 = posOffset + effect->position;
@@ -147,7 +126,7 @@ i32 EffectManager::EffectUpdateCallback4(Effect *effect)
             return EFFECT_CALLBACK_RESULT_STOP;
         }
 
-        alpha = 1.0f - effect->unk_17b / 16.0f;
+        const float alpha = 1.0f - effect->unk_17b / 16.0f;
         effect->vm.color = COLOR_SET_ALPHA3(effect->vm.color, (i32)(alpha * 255.0f));
 
         effect->vm.scaleY = 2.0f - alpha;
@@ -225,7 +204,8 @@ Effect *EffectManager::SpawnParticles(i32 effectIdx, const ZunVec3 *pos, i32 cou
 ChainCallbackResult EffectManager::OnUpdate(EffectManager *mgr)
 {
     mgr->activeEffects = 0;
-    for (unsigned index = mgr->occupied.Next(0); index < std::size(mgr->effects); index = mgr->occupied.Next(index + 1))
+    decltype(mgr->occupied)::Cursor slots(mgr->occupied);
+    for (unsigned index = slots.Next(); index < std::size(mgr->effects); index = slots.Next())
     {
         auto *effect = &mgr->effects[index];
         if (effect->inUseFlag == 0)
@@ -265,7 +245,8 @@ ChainCallbackResult EffectManager::OnDraw(EffectManager *mgr)
     };
     const bool buffered = !(g_Supervisor.cfg.opts & (1u << GCOS_DONT_USE_VERTEX_BUF));
 #endif
-    for (unsigned index = mgr->occupied.Next(0); index < std::size(mgr->effects); index = mgr->occupied.Next(index + 1))
+    decltype(mgr->occupied)::Cursor slots(mgr->occupied);
+    for (unsigned index = slots.Next(); index < std::size(mgr->effects); index = slots.Next())
     {
         auto *effect = &mgr->effects[index];
         if (effect->inUseFlag == 0)

@@ -133,7 +133,7 @@ struct BulletManager
     i32 DespawnBullets(i32 maxBonusScore, bool awardPoints);
     ZunResult SpawnBulletPattern(const EnemyBulletShooter *bulletProps);
     Laser *SpawnLaserPattern(const EnemyLaserShooter *bulletProps);
-    u32 SpawnSingleBullet(const EnemyBulletShooter *bulletProps, i32 bulletIdx1, i32 bulletIdx2, f32 angle);
+    u32 SpawnSingleBullet(const EnemyBulletShooter *bulletProps, i32 bulletIdx1, i32 bulletIdx2, f32 angle, f32 bulletSpeed);
     BulletTypeSprites bulletTypeTemplates[16];
     static constexpr unsigned Capacity = 640;
     Bullet bullets[Capacity];

@@ -12,7 +12,7 @@ file(GLOB CORE_SOURCES CONFIGURE_DEPENDS
     src/thirdparty/sjis_converter.cpp)
 list(APPEND CORE_SOURCES src/main.cpp
     src/graphics/AsciiManager.cpp src/graphics/TextHelper.cpp
-    src/graphics/ScreenEffect.cpp src/graphics/StageCaptionSurface.cpp)
+    src/graphics/ScreenEffect.cpp src/graphics/StageCaptionSurface.cpp src/graphics/LinearStretch.cpp)
 add_executable(th06 ${CORE_SOURCES}
     src/platform/3ds/rendering/CtrRenderer.cpp
     src/platform/3ds/rendering/BulletAtlas.cpp

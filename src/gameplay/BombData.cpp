@@ -10,10 +10,10 @@
 #include "core/utils.hpp"
 
 extern const BombData g_BombData[4] = {
-    /* ReimuA  */ {BombData::BombReimuACalc, BombData::BombReimuADraw},
-    /* ReimuB  */ {BombData::BombReimuBCalc, BombData::BombReimuBDraw},
-    /* MarisaA */ {BombData::BombMarisaACalc, BombData::BombMarisaADraw},
-    /* MarisaB */ {BombData::BombMarisaBCalc, BombData::BombMarisaBDraw},
+    /* ReimuA  */ {BombData::BombReimuACalc, BombData::BombReimuADraw, TH_REIMU_A_BOMB_NAME},
+    /* ReimuB  */ {BombData::BombReimuBCalc, BombData::BombReimuBDraw, TH_REIMU_B_BOMB_NAME},
+    /* MarisaA */ {BombData::BombMarisaACalc, BombData::BombMarisaADraw, TH_MARISA_A_BOMB_NAME},
+    /* MarisaB */ {BombData::BombMarisaBCalc, BombData::BombMarisaBDraw, TH_MARISA_B_BOMB_NAME},
 };
 
 void BombData::BombReimuACalc(Player *player)
@@ -33,7 +33,7 @@ void BombData::BombReimuACalc(Player *player)
     }
     if (player->bombInfo.timer.HasTicked() && player->bombInfo.timer == 0)
     {
-        g_Gui.ShowBombNamePortrait(ANM_SCRIPT_FACE_BOMB_PORTRAIT, TH_REIMU_A_BOMB_NAME);
+        g_Gui.ShowBombNamePortrait(ANM_SCRIPT_FACE_BOMB_PORTRAIT, g_BombData[0].name);
         player->bombInfo.duration = 300;
         player->invulnerabilityTimer.SetCurrent(360);
 
@@ -263,7 +263,7 @@ void BombData::BombReimuBCalc(Player *player)
     if (player->bombInfo.timer.HasTicked() && player->bombInfo.timer == 0)
     {
         g_ItemManager.RemoveAllItems();
-        g_Gui.ShowBombNamePortrait(ANM_SCRIPT_FACE_ENEMY_SPELLCARD_PORTRAIT, TH_REIMU_B_BOMB_NAME);
+        g_Gui.ShowBombNamePortrait(ANM_SCRIPT_FACE_ENEMY_SPELLCARD_PORTRAIT, g_BombData[1].name);
         player->bombInfo.duration = 140;
         player->invulnerabilityTimer.SetCurrent(200);
         bombSprite = player->bombInfo.sprites[0];
@@ -361,7 +361,7 @@ void BombData::BombMarisaACalc(Player *player)
     if (player->bombInfo.timer.HasTicked() && player->bombInfo.timer == 0)
     {
         g_ItemManager.RemoveAllItems();
-        g_Gui.ShowBombNamePortrait(ANM_SCRIPT_FACE_ENEMY_SPELLCARD_PORTRAIT, TH_MARISA_A_BOMB_NAME);
+        g_Gui.ShowBombNamePortrait(ANM_SCRIPT_FACE_ENEMY_SPELLCARD_PORTRAIT, g_BombData[2].name);
         player->bombInfo.duration = 250;
         player->invulnerabilityTimer.SetCurrent(300);
 
@@ -469,7 +469,7 @@ void BombData::BombMarisaBCalc(Player *player)
     if (player->bombInfo.timer.HasTicked() && player->bombInfo.timer == 0)
     {
         g_ItemManager.RemoveAllItems();
-        g_Gui.ShowBombNamePortrait(ANM_SCRIPT_FACE_BOMB_PORTRAIT, TH_MARISA_B_BOMB_NAME);
+        g_Gui.ShowBombNamePortrait(ANM_SCRIPT_FACE_BOMB_PORTRAIT, g_BombData[3].name);
         player->bombInfo.duration = 300;
         player->invulnerabilityTimer.SetCurrent(360);
         bombSprite = player->bombInfo.sprites[0];

@@ -129,32 +129,44 @@ void BulletManager::ReleaseBullet(unsigned index)
     memset(&bullets[index], 0, offsetof(Bullet, sprites));
 }
 
-static void SelectBulletFrame(AnmVm &vm, int offset)
+static void CopyBulletAnimation(AnmVm &destination, const AnmVm &source)
 {
-    // A fresh template already has the identity matrix scaled to the
-    // sprite. Color variants with identical dimensions use that same matrix.
-    const auto index = vm.activeSpriteIndex + offset;
-    const auto &frame = g_AnmManager->sprites[index];
-    const auto *base = vm.sprite;
-    if (base && frame.sourceFileIndex >= 0 && frame.widthPx == base->widthPx && frame.heightPx == base->heightPx &&
-        frame.textureWidth == base->textureWidth && frame.textureHeight == base->textureHeight)
+#ifdef __3DS__
+    if (!g_Supervisor.hasD3dHardwareVertexProcessing)
     {
-        vm.activeSpriteIndex = index;
-        vm.sprite = &frame;
+        constexpr size_t start = offsetof(AnmVm, matrix);
+        TouhouCtr::CopySpriteAnimation<start, start + sizeof(ZunMatrix)>(destination, source);
         return;
     }
+#endif
+    CopyAnimation(destination, source);
+}
+
+static void SelectBulletFrame(AnmVm &vm, int offset)
+{
+    const auto index = vm.activeSpriteIndex + offset;
+#ifdef __3DS__
+    if (!g_Supervisor.hasD3dHardwareVertexProcessing)
+    {
+        const auto &frame = g_AnmManager->sprites[index];
+        if (frame.sourceFileIndex >= 0)
+        {
+            vm.activeSpriteIndex = index;
+            vm.sprite = &frame;
+        }
+        return;
+    }
+#endif
     g_AnmManager->SetActiveSprite(&vm, index);
 }
 
-u32 BulletManager::SpawnSingleBullet(const EnemyBulletShooter *bulletProps, i32 bulletIdx1, i32 bulletIdx2, f32 angle)
+u32 BulletManager::SpawnSingleBullet(const EnemyBulletShooter *bulletProps, i32 bulletIdx1, i32 bulletIdx2, f32 angle, f32 bulletSpeed)
 {
     Bullet *bullet = AllocateBullet();
     if (!bullet)
         return 1;
 
     f32 bulletAngle = 0.0f;
-    f32 bulletSpeed =
-        bulletProps->speed1 - (bulletProps->speed1 - bulletProps->speed2) * bulletIdx2 / bulletProps->count2;
     switch (bulletProps->aimMode)
     {
     case FAN_AIMED:
@@ -217,7 +229,7 @@ u32 BulletManager::SpawnSingleBullet(const EnemyBulletShooter *bulletProps, i32 
     bullet->spriteOffset = bulletProps->spriteOffset;
     const auto &type = bulletTypeTemplates[bulletProps->sprite];
     auto &sprites = *bullet->sprites;
-    CopyAnimation(sprites.spriteBullet, type.spriteBullet);
+    CopyBulletAnimation(sprites.spriteBullet, type.spriteBullet);
     sprites.grazeSize = type.grazeSize;
     sprites.bulletHeight = type.bulletHeight;
 #ifdef __3DS__
@@ -227,17 +239,17 @@ u32 BulletManager::SpawnSingleBullet(const EnemyBulletShooter *bulletProps, i32 
 
     if (bullet->exFlags & 2)
     {
-        CopyAnimation(sprites.effect, type.spriteSpawnEffectFast);
+        CopyBulletAnimation(sprites.effect, type.spriteSpawnEffectFast);
         bullet->state = 2;
     }
     else if (bullet->exFlags & 4)
     {
-        CopyAnimation(sprites.effect, type.spriteSpawnEffectNormal);
+        CopyBulletAnimation(sprites.effect, type.spriteSpawnEffectNormal);
         bullet->state = 3;
     }
     else if (bullet->exFlags & 8)
     {
-        CopyAnimation(sprites.effect, type.spriteSpawnEffectSlow);
+        CopyBulletAnimation(sprites.effect, type.spriteSpawnEffectSlow);
         bullet->state = 4;
     }
     if (bullet->state != 1)
@@ -247,7 +259,7 @@ u32 BulletManager::SpawnSingleBullet(const EnemyBulletShooter *bulletProps, i32 
     }
 
     SelectBulletFrame(sprites.spriteBullet, bulletProps->spriteOffset);
-    CopyAnimation(sprites.cancel, type.spriteSpawnEffectDonut);
+    CopyBulletAnimation(sprites.cancel, type.spriteSpawnEffectDonut);
     const auto cancelOffset = EffectOffset(sprites.spriteBullet, bulletProps->spriteOffset);
     SelectBulletFrame(sprites.cancel, cancelOffset);
 
@@ -474,9 +486,11 @@ ZunResult BulletManager::SpawnBulletPattern(const EnemyBulletShooter *bulletProp
     angle = g_Player.AngleToPlayer(&bulletProps->position);
     for (idx1 = 0; idx1 < bulletProps->count2; idx1++)
     {
+        const float speed = TouhouCtr::BulletRowSpeed(bulletProps->speed1, bulletProps->speed2,
+                                                      idx1, bulletProps->count2);
         for (idx2 = 0; idx2 < bulletProps->count1; idx2++)
         {
-            if (this->SpawnSingleBullet(bulletProps, idx2, idx1, angle) != 0)
+            if (this->SpawnSingleBullet(bulletProps, idx2, idx1, angle, speed) != 0)
             {
                 goto out;
             }

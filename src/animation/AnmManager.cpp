@@ -489,10 +489,23 @@ ZunResult AnmManager::LoadAnm(i32 anmIdx, const char *path, i32 spriteIdxOffset)
 {
     const bool reuse = Practice::Retry::Restoring() && this->anmFiles[anmIdx] && g_AnmPaths[anmIdx] == path &&
                        this->anmFilesSpriteIndexOffsets[anmIdx] == u32(spriteIdxOffset);
+#ifdef __3DS__
+    PrefetchedAnm prefetched{};
+#endif
     if (!reuse)
     {
         this->ReleaseAnm(anmIdx);
+#ifdef __3DS__
+        for (auto &entry : prefetchedAnms)
+            if (entry.path && std::strcmp(entry.path, path) == 0)
+            {
+                prefetched = entry;
+                entry = {};
+            }
+        this->anmFiles[anmIdx] = prefetched.file ? prefetched.file : (AnmRawEntry *)FileSystem::ReadFile(path, 0).data;
+#else
         this->anmFiles[anmIdx] = (AnmRawEntry *)FileSystem::ReadFile(path, 0).data;
+#endif
     }
 
     AnmRawEntry *anm = this->anmFiles[anmIdx];
@@ -544,8 +557,15 @@ ZunResult AnmManager::LoadAnm(i32 anmIdx, const char *path, i32 spriteIdxOffset)
         if (*anmName != '@')
         {
             auto &texture = textures[anmIdx];
-            texture.handle =
-                static_cast<CtrRenderer *>(g_GfxBackend)->LoadPreparedTexture(path, texture.width, texture.height);
+            if (prefetched.texture.id)
+            {
+                texture.handle = prefetched.texture;
+                texture.width = prefetched.width;
+                texture.height = prefetched.height;
+            }
+            else
+                texture.handle =
+                    static_cast<CtrRenderer *>(g_GfxBackend)->LoadPreparedTexture(path, texture.width, texture.height);
             prepared = texture.handle != 0;
             if (prepared)
                 texture.format = anm->format;
@@ -707,6 +727,51 @@ void AnmManager::ReleaseAnm(i32 anmIdx)
         this->currentTextureHandle = 0;
     }
 }
+
+#ifdef __3DS__
+void AnmManager::PrefetchAnm(const char *path)
+{
+    PrefetchedAnm *slot = nullptr;
+    for (auto &entry : prefetchedAnms)
+    {
+        if (entry.path && std::strcmp(entry.path, path) == 0)
+            return;
+        if (!entry.path && !slot)
+            slot = &entry;
+    }
+    if (!slot)
+        return;
+    auto *file = (AnmRawEntry *)FileSystem::ReadFile(path, 0).data;
+    if (!file)
+        return;
+    // Text canvases start empty, so they have no prepared texture.
+    if (*((const char *)file + file->nameOffset) == '@')
+    {
+        free(file);
+        return;
+    }
+    u32 width, height;
+    const auto texture = static_cast<CtrRenderer *>(g_GfxBackend)->LoadPreparedTexture(path, width, height);
+    if (!texture.id)
+    {
+        free(file);
+        return;
+    }
+    *slot = {path, file, texture, width, height};
+}
+
+void AnmManager::ReleasePrefetchedAnms()
+{
+    for (auto &entry : prefetchedAnms)
+    {
+        if (!entry.path)
+            continue;
+        g_GfxBackend->DeleteTexture(entry.texture);
+        free(entry.file);
+        entry = {};
+    }
+}
+#endif
 
 void AnmManager::ReleaseTexture(i32 textureIdx)
 {
@@ -1158,12 +1223,14 @@ void AnmManager::FlushVertexBuffer()
 #ifdef __3DS__
 inline AnmManager::BatchedVertex *AnmManager::ReserveSpriteQuads(unsigned count)
 {
-    auto *allocation = static_cast<CtrRenderer *>(g_GfxBackend)->ReserveSpriteVertices(count * 4);
+    auto *renderer = static_cast<CtrRenderer *>(g_GfxBackend);
+    // Flushing can start the GPU and mark the entire reserved range clean.
+    // Finish a discontinuous batch before reserving vertices we have yet to write.
+    if (spritesToDraw && !renderer->SpriteBatchEndsAtCursor(vertexBufferEndPtr))
+        FlushVertexBuffer();
+    auto *allocation = renderer->ReserveSpriteVertices(count * 4);
     if (!allocation)
         return nullptr;
-    // Flush immediate-effect vertices before reserving a contiguous sprite batch.
-    if (this->spritesToDraw && allocation != this->vertexBufferEndPtr)
-        this->FlushVertexBuffer();
     if (!this->spritesToDraw)
         this->vertexBufferStartPtr = this->vertexBufferEndPtr = allocation;
     this->vertexBufferEndPtr += count * 4;

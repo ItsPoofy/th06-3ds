@@ -13,6 +13,7 @@
 #include "gameplay/GameManager.hpp"
 #include "gameplay/Gui.hpp"
 #include <algorithm>
+#include <charconv>
 #include <cstdio>
 #include <iterator>
 #include <cmath>
@@ -240,9 +241,11 @@ void CtrBossSpellHud::DrawInfo()
     const float top = infoTop + timeline.InfoSlide();
     const ZunColor white = (alpha << 24) | 0xffffff;
     const unsigned outlineAlpha = timeline.active ? infoBossAlpha : alpha;
-    char history[20], score[16];
-    std::snprintf(history, sizeof(history), "%02d/%02d", std::clamp(successes, 0, 99), std::clamp(attempts, 0, 99));
-    std::snprintf(score, sizeof(score), "%d", bonus);
+    const int passed = std::clamp(successes, 0, 99), tried = std::clamp(attempts, 0, 99);
+    const char history[] = {char('0' + passed / 10), char('0' + passed % 10), '/', char('0' + tried / 10),
+                            char('0' + tried % 10), 0};
+    char score[16];
+    *std::to_chars(score, score + sizeof(score) - 1, bonus).ptr = 0;
     using namespace CtrBossSpellLayout;
     Label(0, 96, 48, 16, BonusLeft + x, top, white);
     if (capturing)

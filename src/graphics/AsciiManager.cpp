@@ -17,6 +17,7 @@
 #include "gameplay/Gui.hpp"
 #include "core/Supervisor.hpp"
 #include "core/utils.hpp"
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -198,7 +199,9 @@ void AsciiManager::AddString(const ZunVec3 *position, const char *text)
 
     AsciiManagerString *curString = &this->strings[this->numStrings];
     this->numStrings += 1;
-    std::snprintf(curString->text, sizeof(curString->text), "%s", text);
+    const size_t length = std::min(std::strlen(text), sizeof(curString->text) - 1);
+    std::memcpy(curString->text, text, length);
+    curString->text[length] = 0;
     curString->position = *position;
     curString->color = this->color;
     curString->scale.x = this->scale.x;

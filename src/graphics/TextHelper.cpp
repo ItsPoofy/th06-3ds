@@ -1,5 +1,6 @@
 #include <string>
 #include "graphics/TextHelper.hpp"
+#include "graphics/LinearStretch.hpp"
 #include "graphics/StageCaptionSurface.hpp"
 #include "core/GameErrorContext.hpp"
 #include "core/GameWindow.hpp"
@@ -25,6 +26,8 @@
 #endif
 
 static TTF_Font *g_Font;
+// The part of g_TextBufferSurface the previous text render may have left non-transparent.
+static SDL_Rect g_TextBufferWritten;
 // Narrows a rendered line that is wider than its destination instead of letting it clip.
 static SDL_Surface *CondenseToWidth(SDL_Surface *source, int width)
 {
@@ -33,7 +36,7 @@ static SDL_Surface *CondenseToWidth(SDL_Surface *source, int width)
     auto *fitted = SDL_CreateRGBSurfaceWithFormat(0, width, source->h, 32, source->format->format);
     if (!fitted)
         return source;
-    if (SDL_SoftStretchLinear(source, nullptr, fitted, nullptr) < 0)
+    if (LinearStretch(source, nullptr, fitted, nullptr) < 0)
     {
         SDL_FreeSurface(fitted);
         return source;
@@ -126,6 +129,7 @@ ZunResult TextHelper::CreateTextBuffer()
 
     g_TextBufferSurface =
         SDL_CreateRGBSurfaceWithFormat(0, GAME_WINDOW_WIDTH, TEXT_BUFFER_HEIGHT, 32, SDL_PIXELFORMAT_RGBA32);
+    g_TextBufferWritten = {0, 0, GAME_WINDOW_WIDTH, TEXT_BUFFER_HEIGHT};
 
     if (!g_TextBufferSurface)
         return ZUN_ERROR;
@@ -142,19 +146,21 @@ bool TextHelper::InvertAlpha(i32 x, i32 y, i32 spriteWidth, i32 fontHeight)
     // The shared scratch surface can be wider than this label after rendering
     // a music title. Use its actual pitch, so the gradient never wraps across
     // unrelated rows or changes with the previously rendered label's width.
+    // RGBA32 pixels read as little-endian words: red in the low byte, alpha in the high byte.
+    const int left = std::max<i32>(0, x), right = std::min<i32>(x + spriteWidth, g_TextBufferSurface->w);
     for (int row = std::max<i32>(0, y); row < std::min<i32>(y + fontHeight, g_TextBufferSurface->h); row++)
     {
-        auto *pixels = static_cast<u8 *>(g_TextBufferSurface->pixels) + row * g_TextBufferSurface->pitch;
-        const unsigned rg = 256 - (row - y) * 128 / fontHeight, b = 256 - (row - y) * 64 / fontHeight;
-        for (int col = std::max<i32>(0, x); col < std::min<i32>(x + spriteWidth, g_TextBufferSurface->w); col++)
+        auto *pixels =
+            reinterpret_cast<u32 *>(static_cast<u8 *>(g_TextBufferSurface->pixels) + row * g_TextBufferSurface->pitch);
+        const u32 rg = 256 - (row - y) * 128 / fontHeight, b = 256 - (row - y) * 64 / fontHeight;
+        for (int col = left; col < right; col++)
         {
-            auto *pixel = pixels + col * 4;
-            if (pixel[3])
-            {
-                pixel[0] = pixel[0] * rg >> 8;
-                pixel[1] = pixel[1] * rg >> 8;
-                pixel[2] = pixel[2] * b >> 8;
-            }
+            const u32 pixel = pixels[col];
+            if (!(pixel >> 24))
+                continue;
+            const u32 red = (pixel & 0xff) * rg >> 8, green = (pixel >> 8 & 0xff) * rg >> 8;
+            const u32 blue = (pixel >> 16 & 0xff) * b >> 8;
+            pixels[col] = (pixel & 0xff000000u) | blue << 16 | green << 8 | red;
         }
     }
     SDL_UnlockSurface(g_TextBufferSurface);
@@ -262,19 +268,17 @@ void SurfaceOverwriteBlend(SDL_Surface *srcSurface, SDL_Surface *dstSurface, i32
     SDL_LockSurface(dstSurface);
 
     u32 *srcData = (u32 *)srcSurface->pixels;
-    u8 *dstData = (u8 *)dstSurface->pixels;
+    const int left = std::max<i32>(0, -x), right = std::min<i32>(srcSurface->w, dstSurface->w - x);
 
     for (int i = 0; i < std::min(srcSurface->h, dstSurface->h); i++)
     {
-        for (int j = std::max<i32>(0, -x); j < std::min<i32>(srcSurface->w, dstSurface->w - x); j++)
+        // Little-endian RGBA32 words hold red in the low byte, so only red and blue swap.
+        auto *dstRow = reinterpret_cast<u32 *>(static_cast<u8 *>(dstSurface->pixels) + i * dstSurface->pitch);
+        for (int j = left; j < right; j++)
         {
-            if ((srcData[j] & 0xFF00'0000) != 0)
-            {
-                dstData[i * dstSurface->pitch + (x + j) * 4] = (srcData[j] >> 16) & 0xFF;
-                dstData[i * dstSurface->pitch + (x + j) * 4 + 1] = (srcData[j] >> 8) & 0xFF;
-                dstData[i * dstSurface->pitch + (x + j) * 4 + 2] = srcData[j] & 0xFF;
-                dstData[i * dstSurface->pitch + (x + j) * 4 + 3] = (srcData[j] >> 24) & 0xFF;
-            }
+            const u32 pixel = srcData[j];
+            if (pixel & 0xFF00'0000)
+                dstRow[x + j] = (pixel & 0xFF00'FF00) | (pixel >> 16 & 0xFF) | (pixel & 0xFF) << 16;
         }
 
         srcData += srcSurface->pitch / 4;
@@ -364,6 +368,7 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
         SDL_FreeSurface(g_TextBufferSurface);
         g_TextBufferSurface =
             SDL_CreateRGBSurfaceWithFormat(0, scratchWidth, scratchHeight, 32, SDL_PIXELFORMAT_RGBA32);
+        g_TextBufferWritten = {0, 0, scratchWidth, scratchHeight};
     }
     if (!g_TextBufferSurface)
     {
@@ -381,7 +386,12 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
         finalCopySrc.h = captionHeight;
     }
 
-    SDL_FillRect(g_TextBufferSurface, nullptr, 0);
+    // Pixels outside the last call's text stayed clear, so only that text and the area this call reads need clearing.
+    SDL_Rect cleared;
+    SDL_UnionRect(&g_TextBufferWritten, &finalCopySrc, &cleared);
+    SDL_FillRect(g_TextBufferSurface, &cleared, 0);
+    // The cleared buffer is transparent right of and below the drawn text and its shadow.
+    int inkRight = 0, inkBottom = 0;
 
     // A black dialogue shadow uses the same coverage as the foreground.
     // Avoid a second layout, rasterization and surface conversion.
@@ -390,6 +400,8 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
         !SDL_MUSTLOCK(regularText) && !SDL_MUSTLOCK(g_TextBufferSurface))
     {
         DrawBlackShadow(*regularText, *g_TextBufferSurface, xPos * 2 + 3, 2);
+        inkRight = xPos * 2 + 3 + regularText->w;
+        inkBottom = regularText->h + 2;
     }
     else if (!outlined && shadowColor != COLOR_WHITE)
     {
@@ -422,6 +434,8 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
 
             SDL_SetSurfaceBlendMode(shadowText, SDL_BLENDMODE_NONE);
             SDL_BlitSurface(shadowText, NULL, g_TextBufferSurface, &shadowRect);
+            inkRight = xPos * 2 + 3 + shadowText->w;
+            inkBottom = shadowText->h + 2;
 
             SDL_FreeSurface(shadowText);
         }
@@ -435,9 +449,12 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
         textRect.h = regularText->h;
 
         SurfaceOverwriteBlend(regularText, g_TextBufferSurface, xPos * 2);
+        inkRight = std::max<i32>(inkRight, xPos * 2 + regularText->w);
+        inkBottom = std::max(inkBottom, regularText->h);
 
         SDL_FreeSurface(regularText);
     }
+    g_TextBufferWritten = {0, 0, inkRight, inkBottom};
 
     // Once we get an API abstraction layer for surface operations, this needs to change
     //   We really shouldn't be clobbering the texture format
@@ -457,20 +474,23 @@ void TextHelper::RenderTextToTexture(i32 xPos, i32 yPos, i32 spriteWidth, i32 sp
 
     if (!textureSurface)
         return;
+    // Shading only changes inked pixels, so it can skip the transparent columns.
+    const int inkLeft = std::max<i32>(0, xPos * 2);
+    const int inkWidth = std::min<i32>(inkRight, spriteWidth * 2) - inkLeft;
     if (twoRows)
     {
         for (int row = 0; row < captionHeight; row += english ? 48 : StageCaptionSurface::RowStep)
-            InvertAlpha(0, row, spriteWidth * 2, english ? 44 : StageCaptionSurface::RowHeight + 4);
+            InvertAlpha(inkLeft, row, inkWidth, english ? 44 : StageCaptionSurface::RowHeight + 4);
     }
     else
-        InvertAlpha(0, 0, spriteWidth * 2, captionHeight + 6);
+        InvertAlpha(inkLeft, 0, inkWidth, captionHeight + 6);
 
     finalCopyDst.x = 0;
     finalCopyDst.y = yPos;
     finalCopyDst.w = spriteWidth;
     finalCopyDst.h = copyHeight;
 
-    if (SDL_SoftStretchLinear(g_TextBufferSurface, &finalCopySrc, textureSurface, &finalCopyDst) < 0)
+    if (LinearStretch(g_TextBufferSurface, &finalCopySrc, textureSurface, &finalCopyDst) < 0)
     {
         SDL_Log("SDL_BlitScaled failed! Error: %s", SDL_GetError());
     }
@@ -509,7 +529,7 @@ void TextHelper::ReleaseTextBuffer()
 
     return;
 }
-void TextHelper::Precache(const char *text, i32 fontHeight)
+void TextHelper::Precache(const char *text, i32 fontHeight, FontRole role)
 {
     char *converted = nullptr;
     if (!isUTF8Encoded(text))
@@ -522,7 +542,7 @@ void TextHelper::Precache(const char *text, i32 fontHeight)
     if (text)
         text = translated.c_str();
 #endif
-    if (auto *font = FontAtSize(fontHeight * 2))
+    if (auto *font = FontAtSize(fontHeight * 2, role))
     {
         auto *rendered = TTF_RenderUTF8_Blended(font, text, SDL_Color{255, 255, 255, 255});
         SDL_FreeSurface(rendered);

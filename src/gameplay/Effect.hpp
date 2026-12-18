@@ -32,7 +32,8 @@ struct Effect
     ZunVec3 unk_128;
     ZunVec3 position;
     ZunVec3 pos2;
-    ZunVec4 quaternion;
+    ZunVec3 orbitAxis;
+    ZunVec3 orbitDirection;
     f32 unk_15c;
     f32 angleRelated;
     i32 unk_170;

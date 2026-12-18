@@ -153,6 +153,9 @@ struct Gui
     void MsgRead(i32 msgIdx) const;
     void PrepareBossAnimations(i32 msgIdx) const;
 #ifdef __3DS__
+    void PrefetchBossAnimations() const;
+#endif
+#ifdef __3DS__
     // Practice starts at a boss skip the stage's opening title and song caption.
     void HideStageTitle() const;
     void ShowSongTitle(i32 song) const;

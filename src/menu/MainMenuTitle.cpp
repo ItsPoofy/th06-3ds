@@ -180,7 +180,7 @@ ZunResult MainMenu::BeginStartup()
     }
     this->gameState = STATE_PRE_INPUT;
 #ifdef __3DS__
-    TouhouCtr::Log::Startup("Title menu ready");
+    TouhouCtr::Log::Startup("Title assets ready, waiting for first draw");
     if (Practice::RunTransition::ExitPresented())
         Practice::RunTransition::BeginEntry();
     CtrGameLoop::ResetClock();
@@ -208,6 +208,7 @@ bool MainMenu::WeirdSecondInputCheck()
     }
 
 #ifdef __3DS__
+    TouhouCtr::Log::Startup("Title input accepted, cursor %d", int(cursor));
     g_SoundPlayer.PlaySoundByIdx(SOUND_SELECT);
 #endif
     this->stateTimer = 0;

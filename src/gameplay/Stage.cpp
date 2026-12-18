@@ -24,6 +24,8 @@
 #include <algorithm>
 #ifdef __3DS__
 #include "graphics/TextHelper.hpp"
+#include "core/i18n.hpp"
+#include <cstdio>
 #endif
 
 #ifdef __3DS__
@@ -463,7 +465,11 @@ ZunResult Stage::LoadStageData(const char *anmpath, const char *stdpath)
 #ifdef __3DS__
     for (const auto &name : stdData->songNames)
         if (name[0])
-            TextHelper::Precache(name, 16);
+        {
+            char title[512];
+            std::snprintf(title, sizeof(title), TH_SONG_NAME, name);
+            TextHelper::Precache(title, 16, TextHelper::FontRole::MusicTitle);
+        }
 #endif
     this->quadCount = this->stdData->nbFaces;
     this->objectInstances = (RawStageObjectInstance *)(this->stdData->facesOffset + ((u8 *)this->stdData));

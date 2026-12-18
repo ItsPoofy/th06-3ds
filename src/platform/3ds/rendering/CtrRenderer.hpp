@@ -89,6 +89,10 @@ class CtrRenderer final : public GfxInterface
     void ReadPixels(i32 x, i32 y, i32 w, i32 h, const void *p) override;
     void Draw(PrimitiveType t, i32 first, i32 count) override;
     void DrawSpriteQuads(i32 count);
+    bool SpriteBatchEndsAtCursor(const CtrGraphics::SpriteVertex *end) const
+    {
+        return frames.IsOpen() && end == pipeline.Arena() + pipeline.Used();
+    }
     CtrGraphics::SpriteVertex *ReserveSpriteVertices(u32 count)
     {
         if (!frames.IsOpen())

@@ -6,6 +6,7 @@ struct BombData
 {
     void (*calc)(Player *p);
     void (*draw)(Player *p);
+    const char *name;
 
     static void BombReimuACalc(Player *);
     static void BombReimuBCalc(Player *);

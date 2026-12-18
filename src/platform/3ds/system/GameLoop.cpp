@@ -11,6 +11,8 @@
 #include "core/Supervisor.hpp"
 #include "platform/3ds/system/Settings.hpp"
 #include <touhou_ctr/FrameSteps.hpp>
+#include <touhou_ctr/Log.hpp>
+#include "menu/MainMenu.hpp"
 #include <SDL2/SDL_timer.h>
 #include "platform/3ds/diagnostics/Diagnostics.hpp"
 
@@ -114,11 +116,32 @@ RenderResult CtrGameLoop::Render(GameWindow &window)
                 break;
         }
     }
+    static GameState lastMenuState = STATE_STARTUP;
+    static unsigned menuFrames = 0;
+    const auto state = g_Supervisor.wantedState == SUPERVISOR_STATE_MAINMENU ? g_MainMenu.gameState : STATE_STARTUP;
+    if (lastMenuState != state)
+    {
+        lastMenuState = state;
+        menuFrames = 0;
+    }
+    const bool title = state == STATE_PRE_INPUT || state == STATE_MAIN_MENU;
+    const bool trace = title && menuFrames < 2 && TouhouCtr::Log::Startup.Enabled();
+    if (trace)
+        TouhouCtr::Log::Startup("%s draw %u beginning, %lu KiB linear free",
+                                state == STATE_PRE_INPUT ? "Title" : "Main menu", menuFrames + 1,
+                                static_cast<unsigned long>(linearSpaceFree() / 1024));
     DrawFrame();
+    if (trace)
+        TouhouCtr::Log::Startup("Menu draw complete, presenting");
     window.curFrame = 0;
     {
         TouhouCtr::Profiler::Scope presentTiming(TouhouCtr::Profiler::Metric::Present);
         GameWindow::Present();
+        if (trace)
+            TouhouCtr::Log::Startup("Menu present returned");
+        if (title && ++menuFrames == 60)
+            TouhouCtr::Log::Startup("%s active after 60 frames, cursor %d",
+                                    state == STATE_PRE_INPUT ? "Title" : "Main menu", int(g_MainMenu.cursor));
     }
     return RENDER_RESULT_KEEP_RUNNING;
 }

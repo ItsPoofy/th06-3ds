@@ -24,6 +24,7 @@
 #include "audio/SoundPlayer.hpp"
 #include "core/Supervisor.hpp"
 #include "core/i18n.hpp"
+#include "graphics/TextHelper.hpp"
 #include "core/utils.hpp"
 
 Player g_Player;
@@ -131,6 +132,9 @@ ZunResult Player::AddedCallback(Player *p)
     p->fireBulletTimer.SetCurrent(-1);
     p->bombInfo.calc = g_BombData[g_GameManager.CharacterShotType()].calc;
     p->bombInfo.draw = g_BombData[g_GameManager.CharacterShotType()].draw;
+#ifdef __3DS__
+    TextHelper::Precache(g_BombData[g_GameManager.CharacterShotType()].name, 15, TextHelper::FontRole::SpellTitle);
+#endif
     p->bombInfo.isInUse = 0;
     for (idx = 0; idx < ARRAY_SIZE_SIGNED(p->laserTimer); idx++)
     {
