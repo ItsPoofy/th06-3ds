@@ -14,7 +14,7 @@ namespace
 {
 using namespace CtrMenuTypefaceAssets;
 std::array<CtrAssets::PackedTexture, 3> latin, japanese;
-std::array<bool, 3> japaneseTried{};
+std::array<bool, 3> latinTried{}, japaneseTried{};
 int SizeIndex(float height)
 {
     int index = 0;
@@ -26,10 +26,10 @@ int SizeIndex(float height)
 void Load(int index, bool nonLatin)
 {
     auto &atlas = nonLatin ? japanese[index] : latin[index];
-    if (atlas.ready || (nonLatin && japaneseTried[index]))
+    auto &tried = nonLatin ? japaneseTried[index] : latinTried[index];
+    if (tried)
         return;
-    if (nonLatin)
-        japaneseTried[index] = true;
+    tried = true;
     char path[128];
     const char *language = nonLatin ? "-ja" : "";
     if (sizes[index] == 18)
@@ -82,6 +82,7 @@ void CtrMenuTypeface::Shutdown()
         atlas.Clear();
     for (auto &atlas : japanese)
         atlas.Clear();
+    latinTried = {};
     japaneseTried = {};
 }
 float CtrMenuTypeface::Width(const char *text, float height)

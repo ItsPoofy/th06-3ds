@@ -1,4 +1,5 @@
 #include <bunbunmaru.hpp>
+#include <touhou_ctr/Log.hpp>
 #include "platform/3ds/menu/MenuSlots.hpp"
 #include "platform/3ds/menu/MenuAnimation.hpp"
 #include "platform/3ds/menu/MenuInput.hpp"
@@ -106,6 +107,7 @@ struct ListBox
 std::array<ListBox, 2> listBoxes;
 unsigned listBoxCount = 0;
 Texture artwork, mainBottom, creditsBottom, material, font, contentFont, diagnosticsFont;
+bool diagnosticsFontTried = false;
 bool menuTextReady = false;
 bool menuArtworkReady = false;
 bool EnsureMenuAssets()
@@ -238,9 +240,24 @@ void Label(Panel style, const std::string &text, float x, float y, bool selected
     if (!l || !font.ready || !opacity)
         return;
     const bool diagnostics = !strcmp(l->style, "diagnostics");
-    if (diagnostics && !diagnosticsFont.ready)
-        diagnosticsFont.Load("diagnostics-font");
+    if (diagnostics && !diagnosticsFontTried)
+    {
+        // A failed allocation must not reopen the file for every row of every frame.
+        diagnosticsFontTried = true;
+        if (!diagnosticsFont.Load("diagnostics-font"))
+            TouhouCtr::Log::Error("Could not load diagnostics-font.bin, using menu text");
+    }
     auto &sheet = diagnostics ? diagnosticsFont : !strcmp(l->style, "content") ? contentFont : font;
+    const unsigned color =
+        disabled   ? TouhouCtr::Rgba(125, 125, 125, opacity)
+        : selected ? ((style == Panel::Main || style == Panel::Loading) ? TouhouCtr::Rgba(255, 0, 0, opacity)
+                                                                        : TouhouCtr::Rgba(255, 255, 128, opacity))
+                   : TouhouCtr::Rgba(255, 255, 255, opacity);
+    if (diagnostics && !sheet.ready)
+    {
+        CtrMenuTypeface::Draw(text.c_str(), x, y + l->faceTop, 18, color, l->w, centered, true);
+        return;
+    }
     if (!sheet.ready)
         return;
     Tex3DS_SubTexture sub{static_cast<u16>(l->w),
@@ -249,11 +266,6 @@ void Label(Panel style, const std::string &text, float x, float y, bool selected
                           1 - float(l->y) / sheet.gpu.height,
                           float(l->x + l->w) / sheet.gpu.width,
                           1 - float(l->y + l->h) / sheet.gpu.height};
-    const unsigned color =
-        disabled   ? TouhouCtr::Rgba(125, 125, 125, opacity)
-        : selected ? ((style == Panel::Main || style == Panel::Loading) ? TouhouCtr::Rgba(255, 0, 0, opacity)
-                                                                        : TouhouCtr::Rgba(255, 255, 128, opacity))
-                   : TouhouCtr::Rgba(255, 255, 255, opacity);
     const float left = std::round(centered ? x - l->w * sx / 2.f : x - 5 * sx), top = std::round(y - 5 * sy);
     if (selected && !disabled)
         CtrNative::DrawTextGradient({&sheet.gpu, &sub}, left, top, color, l->faceTop, l->faceBottom, sx, sy);
@@ -297,6 +309,7 @@ void ReleaseMenuTextResources()
     CtrPractice::Shutdown();
     CtrMenuTypeface::Shutdown();
     diagnosticsFont.Clear();
+    diagnosticsFontTried = false;
     menuTextReady = false;
 }
 void ReleaseMenuArtworkResources()
