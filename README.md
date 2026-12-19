@@ -2,12 +2,12 @@
 
 <img src="assets/icon.png" width="48" height="48" alt="Touhou 6 icon" />
 
-Touhou 6 for the 3DS is a port of **Touhou Koumakyou ~ the Embodiment of Scarlet Devil** for Old and New Nintendo 3DS and 2DS systems. It builds on [GensokyoClub/th06](https://github.com/GensokyoClub/th06). Performance can drop on Lunatic difficulty.
+Touhou 6 for the 3DS is a port of **Touhou Koumakyou ~ the Embodiment of Scarlet Devil** for Old and New Nintendo 3DS, based on [GensokyoClub/th06](https://github.com/GensokyoClub/th06).
 
 ## Features
 
 - Start Custom Practice at a stage section, boss attack or spell card.
-- Switch between the original graphics and the EoSD Retexture Pack v0.3.
+- Switch between the original graphics and the Retexture Pack.
 - Choose the original or new player sprites.
 - Switch between the Original, PCB, IN and SA sound sets.
 - Remap controls and set shooting and focus to toggle on a button press.
@@ -30,8 +30,6 @@ See [new features and settings](docs/features.md).
   <img src="docs/screenshots/stage-4-lunatic.png" width="260" alt="Stage 4 gameplay on Lunatic with the bottom-screen HUD" />
   <img src="docs/screenshots/scores.png" width="260" alt="Score records and selection menu" />
 </p>
-
-Screenshots taken in Azahar. The Original mode screenshot uses 8× internal resolution.
 
 ## Requirements
 
@@ -57,7 +55,7 @@ Screenshots taken in Azahar. The Original mode screenshot uses 8× internal reso
 
 If you're upgrading from version 1.1 or earlier, follow the [installation steps](#installation) once with the 1.2 converter. Replace only the `assets` folder and install the new 3DSX or CIA.
 
-From version 1.2 onward, open **Option > Check for Updates** and press A to install the update. Keep the system powered on until installation finishes. If a download stops, check again to resume it.
+From version 1.2 onward, open **Option > Check for Updates** and press A to install the update.
 
 ## Controls
 
@@ -78,7 +76,7 @@ Report problems in [Issues](https://github.com/ItsPoofy/th06-3ds/issues). Includ
 
 ## Building from source
 
-Touhou 6 uses [Prismriver](https://github.com/ItsPoofy/Prismriver), the 3DS game engine shared with Touhou 7, for bullet updates, stage rendering, menus and HUDs.
+Touhou 6 uses [Prismriver](https://github.com/ItsPoofy/Prismriver), a shared engine for future Touhou ports.
 
 See the [build instructions](docs/build.md) for the game and asset converter.
 
