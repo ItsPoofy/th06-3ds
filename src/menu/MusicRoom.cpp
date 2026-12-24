@@ -18,6 +18,7 @@
 #include "platform/3ds/menu/MenuCanvas.hpp"
 #include "platform/3ds/menu/Presentation.hpp"
 #include "platform/3ds/audio/NdspAudio.hpp"
+#include "platform/3ds/audio/MusicHistory.hpp"
 #include "platform/3ds/system/Settings.hpp"
 #include "platform/3ds/system/ContentAssets.hpp"
 #include "platform/3ds/system/Touch.hpp"
@@ -140,6 +141,10 @@ bool MusicRoom::ProcessInput()
 
 void MusicRoom::PlayTrack(i32 index)
 {
+#ifdef __3DS__
+    if (!MusicHistory::Heard(trackDescriptors[index].path))
+        return;
+#endif
     this->selectedSongIndex = index;
     this->cursor = index;
     if (this->cursor < this->listingOffset)
@@ -160,16 +165,27 @@ void MusicRoom::HandleTouch(int x, int y)
 {
     using CtrMusicControls::Action;
     float fraction = 0;
-    switch (CtrMusicControls::Hit(x, y, fraction))
+    const auto action = CtrMusicControls::Hit(x, y, fraction);
+    switch (action)
     {
     case Action::None:
         return;
     case Action::Previous:
-        this->PlayTrack((this->selectedSongIndex + this->numDescriptors - 1) % this->numDescriptors);
-        break;
     case Action::Next:
-        this->PlayTrack((this->selectedSongIndex + 1) % this->numDescriptors);
+    {
+        const int step = action == Action::Next ? 1 : -1;
+        int index = selectedSongIndex;
+        for (int i = 0; i < numDescriptors; ++i)
+        {
+            index = (index + step + numDescriptors) % numDescriptors;
+            if (MusicHistory::Heard(trackDescriptors[index].path))
+            {
+                PlayTrack(index);
+                break;
+            }
+        }
         break;
+    }
     case Action::PlayPause:
         if (float seconds, duration; CtrAudio::MusicPosition(seconds, duration))
             CtrAudio::PauseMusic(!CtrAudio::MusicPaused());
@@ -555,7 +571,9 @@ finishMusiccmtRead:
         const float numberWidth = TextHelper::Measure(prefix, fontHeight) - 2;
         g_AnmManager->DrawVmTextFmt(&musicRoom->titleSprites[i], COLOR_MUSIC_ROOM_SONG_TITLE_TEXT,
                                     COLOR_MUSIC_ROOM_SONG_TITLE_SHADOW, "%s%s", prefix,
-                                    CtrContent::Translate(musicRoom->trackDescriptors[i].title).c_str());
+                                    MusicHistory::Heard(musicRoom->trackDescriptors[i].path)
+                                        ? CtrContent::Translate(musicRoom->trackDescriptors[i].title).c_str()
+                                        : "??????????");
 #else
         g_AnmManager->DrawVmTextFmt(&musicRoom->titleSprites[i], COLOR_MUSIC_ROOM_SONG_TITLE_TEXT,
                                     COLOR_MUSIC_ROOM_SONG_TITLE_SHADOW, "%s", musicRoom->trackDescriptors[i].title);

@@ -2,6 +2,7 @@
 #include "audio/SoundPlayer.hpp"
 #ifdef __3DS__
 #include "platform/3ds/audio/NdspAudio.hpp"
+#include "platform/3ds/audio/MusicHistory.hpp"
 #include "practice/Session.hpp"
 #endif
 #include <cstdio>
@@ -24,7 +25,12 @@ ZunResult Supervisor::PlayAudio(const char *path)
 #endif
     if (g_SoundPlayer.LoadWav(wavName) != ZUN_SUCCESS)
         return ZUN_ERROR;
-    return g_SoundPlayer.PlayBGM(g_SoundPlayer.HasLoop());
+    const auto result = g_SoundPlayer.PlayBGM(g_SoundPlayer.HasLoop());
+#ifdef __3DS__
+    if (result == ZUN_SUCCESS)
+        MusicHistory::Encounter(wavName);
+#endif
+    return result;
 }
 ZunResult Supervisor::StopAudio()
 {
