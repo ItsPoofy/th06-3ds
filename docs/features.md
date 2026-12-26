@@ -1,5 +1,9 @@
 # New features
 
+## Stereoscopic 3D
+
+On a 3DS, move the 3D slider up to add depth to stage backgrounds. Bullets and the HUD stay at screen level. Lower the slider all the way to play in 2D.
+
 ## Custom Practice
 
 Practice Start offers Regular Practice for full-stage runs with recorded
@@ -52,10 +56,23 @@ Practice attempts excluded from that history.
 
 | Setting | Values |
 | --- | --- |
+| Catch Up | On, Off |
 | PoC | Max Power Only, Always |
+| Gameplay Bug Fixes | On (default), Off |
+
+**Catch Up** runs extra simulation steps when a frame takes too long. Leave it off if you prefer the game to slow down during busy scenes.
 
 PoC sets when moving to the top of the playfield collects every item on
 screen. `Always` collects at any power level.
+
+**Gameplay Bug Fixes** corrects enemies disappearing during screen shake, item drops
+lost to cancellation stars, Night Bird appearing on Easy, skipped spell cards
+when a nonspell ends as its timer expires, and the final spell transitions of
+Remilia and Flandre. The setting applies from the start of a run.
+
+Replays made with Gameplay Bug Fixes enabled record that setting and require a
+port build that supports it. Original PC and older unmarked replays use the
+original gameplay rules.
 
 ### Controls
 

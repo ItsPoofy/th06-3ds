@@ -88,11 +88,14 @@ target_include_directories(th06 PRIVATE src "$ENV{DEVKITPRO}/portlibs/3ds/includ
 target_compile_options(th06 PRIVATE -O3 -ffunction-sections -fdata-sections -fno-strict-aliasing)
 target_link_options(th06 PRIVATE -Wl,--gc-sections -Wl,-Map,th06.map)
 target_link_libraries(th06 PRIVATE SDL2::SDL2main SDL2_image::SDL2_image-static
-    SDL2_ttf::SDL2_ttf-static SDL2::SDL2-static citro3d freetype png bz2 z ctru m)
+    SDL2_ttf::SDL2_ttf-static SDL2::SDL2-static citro3d freetype png bz2 z touhou_opendsp ctru m)
 # Prismriver
 set(PRISMRIVER_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/Prismriver" CACHE PATH
     "Prismriver source tree (may be shared across ports)")
 add_subdirectory("${PRISMRIVER_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/external/Prismriver")
+include("${PRISMRIVER_SOURCE_DIR}/cmake/OpenDSP.cmake")
+include("${PRISMRIVER_SOURCE_DIR}/cmake/AssetConversion.cmake")
+touhou_ctr_converter(th06 6)
 set(BUNBUNMARU_EMBEDDED "${TH06_EMBED_ASSETS}")
 add_subdirectory(external/Bunbunmaru)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/updates.json")

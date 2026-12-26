@@ -6,6 +6,8 @@
 #include "platform/3ds/gameplay/BossPresentation.hpp"
 #include "platform/3ds/gameplay/BossCounters.hpp"
 #include "platform/3ds/gameplay/BossHealthBar.hpp"
+#include "platform/3ds/system/Settings.hpp"
+#include "gameplay/EnemyEclInstr.hpp"
 #endif
 #include "animation/AnmManager.hpp"
 #include "gameplay/BulletManager.hpp"
@@ -358,6 +360,11 @@ bool Enemy::HandleLifeCallback()
         g_EclManager.CallEclSub(&this->currentContext, this->lifeCallbackSub);
         this->lifeCallbackThreshold = -1;
         this->timerCallbackSub = this->deathCallbackSub;
+#ifdef __3DS__
+        // A defeated nonspell's timer must not fire again before its successor runs.
+        if (CtrSettings::GameplayBugFixes() && this->HasBossTimerFinished())
+            this->timerCallbackThreshold = -1;
+#endif
         this->bulletRankSpeedLow = -0.5f;
         this->bulletRankSpeedHigh = 0.5f;
         this->bulletRankAmount1Low = 0;
@@ -409,7 +416,31 @@ bool Enemy::HandleTimerCallback()
             this->life = this->lifeCallbackThreshold;
             this->lifeCallbackThreshold = -1;
         }
-        g_EclManager.CallEclSub(&this->currentContext, this->timerCallbackSub);
+        i32 nextSub = this->timerCallbackSub;
+#ifdef __3DS__
+        if (CtrSettings::GameplayBugFixes())
+        {
+            // Stage 1 Easy omits the Night Bird life callback but still has its timer callback.
+            if (g_GameManager.currentStage == STAGE1 + 1 && g_GameManager.difficulty == EASY &&
+                nextSub == 22 && this->deathCallbackSub == 16)
+                nextSub = this->deathCallbackSub;
+            // EXINS 10 temporarily swaps the boss's pose and disables interaction while bombing.
+            // Its repeat callback is removed by the defeat subroutine, so restore the pose now.
+            if (((g_GameManager.currentStage == FINAL_STAGE + 1 && nextSub == 45) ||
+                 (g_GameManager.currentStage == EXTRA_STAGE + 1 && nextSub == 69)) &&
+                this->currentContext.funcSetFunc == EnemyEclInstr::ExInsStage6XFunc10 &&
+                this->anmExLeft < 0 && !this->flags.unk6 && this->exInsFunc10Timer > 0)
+            {
+                g_AnmManager->SetAndExecuteScriptIdx(&this->primaryVm, ANM_OFFSET_ENEMY + this->anmExDefaults);
+                this->anmExLeft = 0xa1;
+                this->anmExFlags = 0;
+                this->flags.unk6 = 1;
+                this->exInsFunc10Timer.SetCurrent(0);
+                this->currentContext.funcSetFunc = nullptr;
+            }
+        }
+#endif
+        g_EclManager.CallEclSub(&this->currentContext, nextSub);
         this->timerCallbackThreshold = -1;
         this->timerCallbackSub = this->deathCallbackSub;
         this->bossTimer.InitializeForPopup();
@@ -554,6 +585,12 @@ ChainCallbackResult EnemyManager::OnUpdate(EnemyManager *mgr)
         TH06_PROFILE_SECTION(timing, EnemyTimeline);
         mgr->RunEclTimeline();
     }
+    // Screen shake changes the viewport. In corrected runs, keep enemy culling on the logical playfield.
+#ifdef __3DS__
+    const bool logicalBounds = CtrSettings::GameplayBugFixes();
+#else
+    constexpr bool logicalBounds = false;
+#endif
     // ECL may spawn enemies, so the end is reread to keep slot order.
     for (enemyIdx = mgr->liveSlots.first, curEnemy = mgr->enemies + enemyIdx; (unsigned)enemyIdx < mgr->liveSlots.end;
          enemyIdx++, curEnemy++)
@@ -570,7 +607,8 @@ ChainCallbackResult EnemyManager::OnUpdate(EnemyManager *mgr)
 
         curEnemy->ClampPos();
         const auto &sprite = *curEnemy->primaryVm.sprite;
-        if (g_GameManager.IsInBounds(curEnemy->position.x, curEnemy->position.y, sprite.widthPx, sprite.heightPx))
+        if (g_GameManager.IsInBounds(curEnemy->position.x, curEnemy->position.y, sprite.widthPx, sprite.heightPx,
+                                     logicalBounds))
         {
             curEnemy->flags.unk8 = 1;
         }

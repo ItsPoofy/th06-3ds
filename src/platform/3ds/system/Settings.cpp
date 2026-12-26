@@ -24,6 +24,7 @@ struct Preferences
     bool performanceLog = false;
     bool allowBoost = false;
     bool catchUp = false;
+    bool gameplayBugFixes = true;
     bool practiceStopAfterSection = true;
     unsigned char language = 1;
     unsigned char graphics = 0;
@@ -40,8 +41,11 @@ struct ReplayConfiguration
 {
     bool autoCollect = false;
     std::optional<ContentPreferences> content;
+    bool gameplayBugFixes = false;
+    bool correctedDialogueWait = false;
 };
 std::optional<ReplayConfiguration> replay;
+bool runGameplayBugFixes = false;
 struct SettingsFile
 {
     char magic[3];
@@ -51,14 +55,15 @@ struct SettingsFile
     unsigned char language, graphics, sound, sprites, bossBar, rank, practiceStopAfterSection, performanceLog;
     unsigned char allowBoost, catchUp;
     unsigned char logCategories[2];
+    unsigned char gameplayBugFixes;
 };
-static_assert(sizeof(SettingsFile) == 25);
-constexpr std::array<size_t, 13> FileSizes{0, 10, 11, 12, 13, 17, 18, 19, 20, 21, 22, 23, 25};
+static_assert(sizeof(SettingsFile) == 26);
+constexpr std::array<size_t, 14> FileSizes{0, 10, 11, 12, 13, 17, 18, 19, 20, 21, 22, 23, 25, 26};
 SettingsFile Encode(const Preferences &value)
 {
     SettingsFile file{};
     std::memcpy(file.magic, "THS", 3);
-    file.version = 12;
+    file.version = 13;
     file.screen = static_cast<unsigned char>(value.screen);
     file.bgm = value.bgm;
     file.sfx = value.sfx;
@@ -80,6 +85,7 @@ SettingsFile Encode(const Preferences &value)
     file.catchUp = value.catchUp;
     file.logCategories[0] = value.logCategories & 0xff;
     file.logCategories[1] = value.logCategories >> 8;
+    file.gameplayBugFixes = value.gameplayBugFixes;
     return file;
 }
 bool Valid(const SettingsFile &file, size_t size)
@@ -92,7 +98,7 @@ bool Valid(const SettingsFile &file, size_t size)
                          file.bgm % 10 == 0 && file.sfx % 10 == 0;
     const bool switches = file.hitbox < 2 && file.focus < 2 && file.fire < 2 && file.quickInfo < 2 &&
                           file.autoCollect < 2 && file.fps < 2 && file.rank < 2 && file.practiceStopAfterSection < 2 &&
-                          file.performanceLog < 2 && file.catchUp < 2;
+                          file.performanceLog < 2 && file.catchUp < 2 && file.gameplayBugFixes < 2;
     const bool content = file.language < 2 && file.graphics < 2 && file.sound < 4 && file.sprites < 2;
     return file.screen < int(ScreenMode::Count) && file.bossBar < 3 && volumes && switches && content;
 }
@@ -102,6 +108,8 @@ bool &ToggleValue(Toggle setting)
     {
     case Toggle::CatchUp:
         return preferences.catchUp;
+    case Toggle::GameplayBugFixes:
+        return preferences.gameplayBugFixes;
     case Toggle::AllowBoost:
         return preferences.allowBoost;
     case Toggle::Hitbox:
@@ -167,6 +175,7 @@ void CtrSettings::Load()
     preferences.sprites = file.sprites;
     preferences.allowBoost = file.allowBoost;
     preferences.catchUp = file.catchUp;
+    preferences.gameplayBugFixes = file.gameplayBugFixes;
     preferences.logCategories =
         (file.logCategories[0] | file.logCategories[1] << 8) & ((1u << unsigned(TouhouCtr::Log::Category::Count)) - 1);
     TouhouCtr::Log::SetCategories(preferences.logCategories);
@@ -319,7 +328,12 @@ bool CtrSettings::CollectAtTop(int power, float y)
 }
 void CtrSettings::ReplayCollection(bool always)
 {
-    replay = ReplayConfiguration{always, std::nullopt};
+    // POC identifies an early native replay. Otherwise the unmarked file
+    // uses retail defaults; early native Full Power files have no distinct marker.
+    std::optional<ContentPreferences> content;
+    if (!always)
+        content = ContentPreferences{false, false, false};
+    replay = ReplayConfiguration{always, content, false, !always};
 }
 void CtrSettings::EndReplayCollection()
 {
@@ -327,8 +341,26 @@ void CtrSettings::EndReplayCollection()
 }
 void CtrSettings::ReplayOptions(unsigned flags)
 {
-    replay =
-        ReplayConfiguration{(flags & 1) != 0, ContentPreferences{(flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0}};
+    replay = ReplayConfiguration{(flags & 1) != 0,
+                                 ContentPreferences{(flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0},
+                                 (flags & ReplayGameplayBugFixes) != 0,
+                                 (flags & ReplayCorrectedDialogueWait) != 0};
+}
+bool CtrSettings::CorrectedDialogueWait()
+{
+    return !replay || replay->correctedDialogueWait;
+}
+bool CtrSettings::RequiresCorrectedDialogueAsset()
+{
+    return replay && replay->correctedDialogueWait && replay->content && replay->content->english;
+}
+void CtrSettings::BeginRun(bool automatic)
+{
+    runGameplayBugFixes = !automatic && preferences.gameplayBugFixes;
+}
+bool CtrSettings::GameplayBugFixes()
+{
+    return replay ? replay->gameplayBugFixes : runGameplayBugFixes;
 }
 bool CtrSettings::LogCategory(unsigned category)
 {

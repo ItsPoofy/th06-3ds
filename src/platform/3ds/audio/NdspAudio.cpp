@@ -1,3 +1,4 @@
+#include <opendsp.h>
 #include "platform/3ds/audio/AudioAssetFormat.hpp"
 #include <touhou_ctr/Log.hpp>
 #include <string>
@@ -228,7 +229,7 @@ bool CtrAudio::Initialize()
 {
     if (Ready())
         return true;
-    const Result result = ndspInit();
+    const Result result = opendspInit();
     if (R_FAILED(result))
     {
         TouhouCtr::Log::Error("NDSP initialization failed (0x%08lX). Continuing without audio.",
@@ -293,7 +294,7 @@ void CtrAudio::Shutdown()
         ndspChnWaveBufClear(ch);
     // Keep the static callback valid until NDSP's own thread has stopped.
     TouhouCtr::Log::Audio("Audio shutdown: stopping DSP");
-    ndspExit();
+    opendspExit();
     ndspSetCallback(nullptr, nullptr);
     audio.lifecycle = Lifecycle::Off;
     for (auto &s : audio.slots)

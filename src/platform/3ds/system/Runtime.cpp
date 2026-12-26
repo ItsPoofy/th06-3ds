@@ -1,3 +1,4 @@
+#include <touhou_ctr/AssetConversion.hpp>
 #include "platform/3ds/rendering/NativeImage.hpp"
 #include <bunbunmaru.hpp>
 #include "platform/3ds/system/Runtime.hpp"
@@ -48,6 +49,10 @@ bool CtrRuntime::Initialize(const char *launchPath)
         return false;
     }
     std::atexit([] { romfsExit(); });
+#endif
+#ifndef TH06_EMBED_ASSETS
+    if (!TouhouCtr::ConvertOriginalAssets("sdmc:/3ds/th06"))
+        return false;
 #endif
     FILE *f = fopen(TH06_ASSET_ROOT "asset-version.txt", "rb");
     char assetVersion[32]{};

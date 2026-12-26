@@ -6,6 +6,9 @@ Touhou 6 for the 3DS is a port of **Touhou Koumakyou ~ the Embodiment of Scarlet
 
 ## Features
 
+- Adjust stage depth with the 3D slider.
+- Turn on **Catch Up** to recover lost time when frames run late.
+- Choose whether to apply fixes for original gameplay bugs.
 - Start Custom Practice at a stage section, boss attack or spell card.
 - Switch between the original graphics and the Retexture Pack.
 - Choose the original or new player sprites.
@@ -35,10 +38,25 @@ See [new features and settings](docs/features.md).
 
 - A homebrew-enabled 3DS or 2DS.
 - The original Japanese TH06 1.02h or [Touhou Koumakyou: Classic - the Embodiment of Scarlet Devil](https://store.steampowered.com/app/4924840/). Use unmodified game files.
-- A Windows 10 or 11 PC to run the converter.
-- DSP firmware dumped on your console for audio. See [3DS Hacks Guide](https://3ds.hacks.guide/finalizing-setup.html).
 
 ## Installation
+
+### Drag and drop (CIA)
+
+Install `th06.cia` from the [latest release](https://github.com/ItsPoofy/th06-3ds/releases/latest) or scan the release QR code with FBI. Conversion on the 3DS may take much longer than [conversion on Windows](#convert-on-windows). Keep the console connected to power.
+
+Drag the original files into an empty `/3ds/th06/assets/` folder on the SD card. Use the files for your edition.
+
+- **Original Japanese 1.02h** — Copy the six original DAT archives and the `bgm` folder with WAV music.
+- **Steam Classic** — Open `th06c` and copy its seven `th06*.dat` archives and the `bgm` folder with WAV music. Keep the filenames unchanged.
+
+Launch the game and press **A** to convert.
+
+After verification, the game moves the original files to `/3ds/th06/backup/`. Press **A** to keep them or **X** twice to delete them. Keep a copy on your PC.
+
+[OpenDSP](https://github.com/Cellenseres/OpenDSP) supplies the audio firmware.
+
+### Convert on Windows
 
 1. Download `TH06-Asset-Converter.exe` and either `th06.3dsx` or `th06.cia` from the [latest release](https://github.com/ItsPoofy/th06-3ds/releases/latest).
 2. Run the converter from a writable folder on your PC.
@@ -53,9 +71,7 @@ See [new features and settings](docs/features.md).
 
 ## Updates
 
-If you're upgrading from version 1.1 or earlier, follow the [installation steps](#installation) once with the 1.2 converter. Replace only the `assets` folder and install the new 3DSX or CIA.
-
-From version 1.2 onward, open **Option > Check for Updates** and press A to install the update.
+Open **Option > Check for Updates** and press A to install the update. If you use assets from version 1.1 or earlier, [convert the original files](#installation) again. Replace only the `assets` folder.
 
 ## Controls
 

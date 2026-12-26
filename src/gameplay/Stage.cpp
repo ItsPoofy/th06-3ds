@@ -591,6 +591,8 @@ ZunResult Stage::RenderObjects(i32 zLevel)
     const CtrStageVisibility::Frustum frustum(clipMatrix);
     auto *renderer = static_cast<CtrRenderer *>(g_GfxBackend);
     float depthBias = 0;
+    g_AnmManager->FlushVertexBuffer();
+    renderer->SetStageGeometry(true);
     renderer->SetStageDepthBias(0);
 
     for (const auto &entry : instances)
@@ -772,11 +774,9 @@ ZunResult Stage::RenderObjects(i32 zLevel)
         }
     }
 #ifdef __3DS__
-    if (depthBias != 0)
-    {
-        g_AnmManager->FlushVertexBuffer();
-        renderer->SetStageDepthBias(0);
-    }
+    g_AnmManager->FlushVertexBuffer();
+    renderer->SetStageGeometry(false);
+    renderer->SetStageDepthBias(0);
 #endif
     return ZUN_SUCCESS;
 }

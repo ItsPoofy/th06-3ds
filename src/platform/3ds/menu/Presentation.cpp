@@ -115,8 +115,7 @@ bool EnsureMenuAssets()
     if (!menuTextReady)
         menuTextReady = CtrMenuTypeface::Initialize() && CtrPractice::Initialize();
     if (!menuArtworkReady)
-        menuArtworkReady = mainBottom.Load("Bottom Screen Main Menu") && creditsBottom.Load("Bottom Screen Credits") &&
-                           CtrCharacterPortraits::Initialize();
+        menuArtworkReady = mainBottom.Load("Bottom Screen Main Menu") && CtrCharacterPortraits::Initialize();
     return menuTextReady && menuArtworkReady;
 }
 std::string surfaceName, surfaceVariant, previousSurfaceName, returnName, returnVariant;
@@ -380,6 +379,13 @@ void CtrPresentation::LoadSurface(int slot, const char *path)
     if (!EnsureMenuAssets())
         return;
     const auto name = SurfaceName(path);
+    if (name.starts_with("end") || name == "staff00")
+    {
+        if (!creditsBottom.ready && !creditsBottom.Load("Bottom Screen Credits"))
+            return;
+    }
+    else
+        creditsBottom.Clear();
     const auto variant = CtrContent::Path("ui", (name + ".bin").c_str());
     if (returnArtwork.ready && name == returnName && variant == returnVariant)
     {
@@ -575,14 +581,13 @@ void CtrPresentation::CaptureMenu(const MainMenu &menu)
     else if (menu.gameState == STATE_KEYCONFIG)
     {
         panel = Panel::Controls;
-        rowCount = 11;
+        rowCount = 10;
         const char *labels[] = {"Shot", "Bomb", "Focus", "Pause", "Up", "Down", "Left", "Right", "Skip"};
         for (int i = 0; i < 9; i++)
             add(i, labels[i],
                 CtrControls::Capturing() && i == menu.cursor ? "Press Button"
                                                              : CtrControls::Name(menu.controlMapping[i]));
         add(9, "Reset Defaults");
-        add(10, "Back");
         for (int i = 0; i < rowCount; i++)
             styleRow(i, -2);
         headingX = headingY = 0;

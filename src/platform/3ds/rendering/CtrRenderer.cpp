@@ -69,7 +69,6 @@ bool CtrRenderer::Start()
 {
     TouhouCtr::Log::Startup("Renderer: gfxInit");
     gfxInitDefault();
-    gfxSet3D(false);
     if (!C3D_Init(2 * 1024 * 1024))
     {
         TouhouCtr::Log::Error("Renderer: C3D_Init failed");
@@ -78,7 +77,7 @@ bool CtrRenderer::Start()
     TouhouCtr::Log::Startup("Renderer: C3D ready");
     started = true;
     frames.Attach(pipeline.state);
-    top = TouhouCtr::CreateScreenTarget(GFX_TOP);
+    top = TouhouCtr::stereo.Initialize(256);
     bottom = TouhouCtr::CreateScreenTarget(GFX_BOTTOM);
     if (!C3D_TexInitVRAM(&scene, 1024, 512, GPU_RGBA8))
     {
@@ -143,8 +142,7 @@ CtrRenderer::~CtrRenderer()
         C3D_RenderTargetDelete(sceneTarget);
     if (scene.data)
         C3D_TexDelete(&scene);
-    if (top)
-        C3D_RenderTargetDelete(top);
+    TouhouCtr::stereo.Shutdown();
     if (bottom)
         C3D_RenderTargetDelete(bottom);
     if (started)
@@ -164,6 +162,7 @@ void CtrRenderer::BeginFrame()
     }
     if (!frames.Begin())
         return;
+    TouhouCtr::stereo.Begin(CtrLayout::Split());
     if (promoteTextures)
     {
         promoteTextures = false;
@@ -409,6 +408,11 @@ void CtrRenderer::Clear(u32 bits)
                                   !frames.Queued() && (bits & CLEAR_COLOR_BUFFER);
     const u32 fill = clearNativeWorld ? 0 : clearColor;
     C3D_RenderTargetClear(sceneTarget, (C3D_ClearBits)bits, fill, depth);
+    if (auto *other = TouhouCtr::stereo.World(); other && gameplayLayout && !drawingGameplayUi)
+    {
+        C3D_RenderTargetClear(other, (C3D_ClearBits)bits, clearColor, depth);
+        frames.NoteEntry();
+    }
     frames.NoteEntry();
     if (bits & CLEAR_COLOR_BUFFER)
         uiLayerBlank = !fill;
@@ -708,10 +712,18 @@ void CtrRenderer::DrawVertices(PrimitiveType type, i32 first, i32 count, bool qu
                        !textured || colorOps[1] == COLOR_OP_REPLACE ? GPU_REPLACE : GPU_MODULATE, 0xffffffff});
     TouhouCtr::Profiler::CountDraw(unsigned(count), pipeline.state.SetTexture(textured ? &bound->gpu : nullptr));
     const unsigned firstVertex = direct ? u32(offset / sizeof(Vertex)) : unsigned(out - pipeline.Arena());
-    if (quads)
-        pipeline.quads.Draw(firstVertex, unsigned(count) / 4);
+    auto submit = [&] {
+        if (quads)
+            pipeline.quads.Draw(firstVertex, unsigned(count) / 4);
+        else
+            pipeline.quads.DrawArrays(type == PRIM_TRIANGLES ? GPU_TRIANGLES : GPU_TRIANGLE_STRIP, firstVertex, count);
+    };
+    if (gameplayLayout && !drawingGameplayUi && !drawingMenuLayer)
+        TouhouCtr::stereo.Submit(sceneTarget, clipUniform, stageGeometry ? 100.f : 0.f,
+                                 viewport[2] * CtrLayout::Scale() * .5f, submit,
+                                 rasterX.origin, rasterY.origin, rasterX.extent, rasterY.extent);
     else
-        pipeline.quads.DrawArrays(type == PRIM_TRIANGLES ? GPU_TRIANGLES : GPU_TRIANGLE_STRIP, firstVertex, count);
+        submit();
     if (!drawingMenuLayer)
     {
         sceneFill = {};

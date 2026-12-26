@@ -15,6 +15,13 @@ namespace
 // border around each frame. Keep logical sizes for transforms and collisions.
 constexpr unsigned SourceSize = 256;
 constexpr unsigned AtlasWidth = SourceSize * 2;
+constexpr int FrameBorder = 1;
+
+struct AtlasPosition
+{
+    unsigned x;
+    unsigned y;
+};
 
 struct Shelf
 {
@@ -22,32 +29,39 @@ struct Shelf
     unsigned y = 0;
     unsigned height = 0;
 
-    bool Place(unsigned width, unsigned rows)
+    bool Reserve(unsigned width, unsigned rows, AtlasPosition &position)
     {
-        if (x + width + 2 > AtlasWidth)
+        const unsigned paddedWidth = width + 2 * FrameBorder;
+        if (x + paddedWidth > AtlasWidth)
         {
             x = 0;
             y += height;
             height = 0;
         }
-        height = std::max(height, rows + 2);
-        return y + height <= SourceSize;
+        height = std::max(height, rows + 2 * FrameBorder);
+        if (y + height > SourceSize)
+            return false;
+
+        position = {x, y};
+        x += paddedWidth;
+        return true;
     }
 };
 
-void CopyFrame(const C3D_Tex &source, C3D_Tex &atlas, const AnmLoadedSprite &sprite, const Shelf &shelf)
+void CopyFrame(const C3D_Tex &source, C3D_Tex &atlas, const AnmLoadedSprite &sprite, const AtlasPosition &position)
 {
     const unsigned bytes = TouhouCtr::BytesPerPixel(source.fmt);
     const int width = int(sprite.widthPx);
     const int height = int(sprite.heightPx);
-    for (int row = -1; row <= height; ++row)
+    for (int row = -FrameBorder; row <= height; ++row)
     {
         const unsigned y = int(sprite.startPixelInclusive.y) + std::clamp(row, 0, height - 1);
-        for (int column = -1; column <= width; ++column)
+        for (int column = -FrameBorder; column <= width; ++column)
         {
             const unsigned x = int(sprite.startPixelInclusive.x) + std::clamp(column, 0, width - 1);
             const auto from = TouhouCtr::TexelOffset(x, y, SourceSize);
-            const auto to = TouhouCtr::TexelOffset(shelf.x + (column + 1), shelf.y + (row + 1), AtlasWidth);
+            const auto to = TouhouCtr::TexelOffset(position.x + (column + FrameBorder),
+                                                 position.y + (row + FrameBorder), AtlasWidth);
             std::memcpy(static_cast<u8 *>(atlas.data) + to * bytes, static_cast<const u8 *>(source.data) + from * bytes,
                         bytes);
         }
@@ -70,14 +84,14 @@ void CtrGraphics::PadBulletAtlas(C3D_Tex &texture, const AnmRawEntry &sheet, Anm
     // Validate the entire layout before replacing any UVs. If the sheet is
     // unsupported or linear allocation fails, retain the inset source UVs.
     Shelf layout;
+    AtlasPosition position{};
     for (int i = 0; i < sheet.numSprites; ++i)
     {
         const auto &frame = frameAt(i);
         if (frame.startPixelInclusive.x < 0 || frame.startPixelInclusive.y < 0 || frame.widthPx < 1 ||
             frame.heightPx < 1 || frame.endPixelInclusive.x > SourceSize || frame.endPixelInclusive.y > SourceSize ||
-            !layout.Place(unsigned(frame.widthPx), unsigned(frame.heightPx)))
+            !layout.Reserve(unsigned(frame.widthPx), unsigned(frame.heightPx), position))
             return;
-        layout.x += unsigned(frame.widthPx) + 2;
     }
 
     C3D_Tex atlas{};
@@ -88,14 +102,14 @@ void CtrGraphics::PadBulletAtlas(C3D_Tex &texture, const AnmRawEntry &sheet, Anm
     for (int i = 0; i < sheet.numSprites; ++i)
     {
         auto &frame = frameAt(i);
-        shelf.Place(unsigned(frame.widthPx), unsigned(frame.heightPx));
+        // The validation pass already proved that the same reservations fit.
+        shelf.Reserve(unsigned(frame.widthPx), unsigned(frame.heightPx), position);
         if (!reuse)
-            CopyFrame(texture, atlas, frame, shelf);
-        const float x = shelf.x + 1;
-        const float y = shelf.y + 1;
+            CopyFrame(texture, atlas, frame, position);
+        const float x = position.x + FrameBorder;
+        const float y = position.y + FrameBorder;
         frame.uvStart = {x / AtlasWidth, y / SourceSize};
         frame.uvEnd = {(x + frame.widthPx) / AtlasWidth, (y + frame.heightPx) / SourceSize};
-        shelf.x += unsigned(frame.widthPx) + 2;
     }
     if (!reuse)
     {

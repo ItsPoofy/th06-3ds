@@ -26,6 +26,7 @@ enum class Item
     Bombs,
     Collect,
     CatchUp,
+    GameplayBugFixes,
     Fire,
     Focus,
     Keys,
@@ -56,8 +57,7 @@ enum class Item
     Language,
     Graphics,
     Sprites,
-    Reset,
-    Back
+    Reset
 };
 struct Option
 {
@@ -94,6 +94,12 @@ const Option options[] = {
     {Item::CatchUp, "Catch Up", []() -> std::string { return Enabled(Toggle::CatchUp) ? "On" : "Off"; },
      [](int) {
          ChangeToggle(Toggle::CatchUp);
+         return true;
+     }},
+    {Item::GameplayBugFixes, "Gameplay Bug Fixes",
+     []() -> std::string { return Enabled(Toggle::GameplayBugFixes) ? "On" : "Off"; },
+     [](int) {
+         ChangeToggle(Toggle::GameplayBugFixes);
          return true;
      }},
     {Item::Fire, "Toggle Fire", []() -> std::string { return Enabled(Toggle::Fire) ? "On" : "Off"; },
@@ -199,18 +205,17 @@ const Option options[] = {
          return true;
      }},
     {Item::Reset, "Reset Defaults", nullptr, nullptr},
-    {Item::Back, "Back", nullptr, nullptr},
 };
-constexpr Item gameplay[] = {Item::Lives, Item::Bombs, Item::Collect, Item::CatchUp, Item::Back};
-constexpr Item controls[] = {Item::Fire, Item::Focus, Item::Keys, Item::Back};
+constexpr Item gameplay[] = {Item::Lives, Item::Bombs, Item::Collect, Item::CatchUp, Item::GameplayBugFixes};
+constexpr Item controls[] = {Item::Fire, Item::Focus, Item::Keys};
 constexpr Item display[] = {Item::Screen,  Item::Alignment, Item::Hitbox, Item::QuickInfo,
-                            Item::BossBar, Item::Fps,       Item::Rank,   Item::Back};
-constexpr Item audio[] = {Item::Bgm, Item::Sfx, Item::Sound, Item::AllowBoost, Item::Back};
-constexpr Item content[] = {Item::Language, Item::Graphics, Item::Sprites, Item::Reset, Item::Back};
+                            Item::BossBar, Item::Fps,       Item::Rank};
+constexpr Item audio[] = {Item::Bgm, Item::Sfx, Item::Sound, Item::AllowBoost};
+constexpr Item content[] = {Item::Language, Item::Graphics, Item::Sprites, Item::Reset};
 constexpr Item diagnostics[] = {Item::PerformanceLog, Item::LogError, Item::LogStartup, Item::LogLifecycle,
                                 Item::LogScene,       Item::LogFrame, Item::LogGpu,     Item::LogTexture,
                                 Item::LogMemory,      Item::LogAudio, Item::LogInput,   Item::LogReplay,
-                                Item::LogTiming,      Item::Back};
+                                Item::LogTiming};
 struct Page
 {
     const char *heading;
@@ -285,6 +290,10 @@ bool CtrOptions::Adjustable(int row)
     if (page < 0)
         return false;
     const auto &option = Definition(At(row));
+    if (Mode() == ScreenMode::Original &&
+        (option.id == Item::Hitbox || option.id == Item::QuickInfo ||
+         option.id == Item::BossBar || option.id == Item::Rank))
+        return false;
     return option.adjust && !(option.id == Item::Alignment && Mode() != ScreenMode::Split);
 }
 int CtrOptions::Update(MainMenu &menu)
@@ -299,10 +308,21 @@ int CtrOptions::Update(MainMenu &menu)
     if (menu.stateTimer < CtrMenuTiming::Frames)
         return 0;
     if (WAS_PRESSED(TH_BUTTON_RETURNMENU))
-        menu.cursor = count - 1;
+    {
+        if (page >= 0)
+        {
+            menu.cursor = page;
+            page = -1;
+            menu.stateTimer = 0;
+        }
+        else if (!CtrOptionActions::Leave(menu))
+            return -1;
+        g_SoundPlayer.PlaySoundByIdx(SOUND_BACK);
+        return 0;
+    }
     int direction = WAS_PRESSED_PERIODIC(TH_BUTTON_LEFT) ? -1 : WAS_PRESSED_PERIODIC(TH_BUTTON_RIGHT) ? 1 : 0;
     const bool select = WAS_PRESSED(TH_BUTTON_SELECTMENU);
-    if (page < 0 && menu.cursor == PageCount() && select && !WAS_PRESSED(TH_BUTTON_RETURNMENU))
+    if (page < 0 && menu.cursor == PageCount() && select)
     {
         Bunbunmaru::Check();
         return 0;
@@ -327,7 +347,7 @@ int CtrOptions::Update(MainMenu &menu)
             return -1;
         g_SoundPlayer.PlaySoundByIdx(SOUND_MOVE_MENU);
     }
-    if (!select && !WAS_PRESSED(TH_BUTTON_RETURNMENU))
+    if (!select)
         return 0;
     if (page >= 0 && At(menu.cursor) == Item::Reset)
     {
@@ -339,18 +359,6 @@ int CtrOptions::Update(MainMenu &menu)
     {
         CtrOptionActions::OpenKeys(menu);
         g_SoundPlayer.PlaySoundByIdx(SOUND_SELECT);
-    }
-    else if (menu.cursor == count - 1)
-    {
-        if (page >= 0)
-        {
-            menu.cursor = page;
-            page = -1;
-            menu.stateTimer = 0;
-        }
-        else if (!CtrOptionActions::Leave(menu))
-            return -1;
-        g_SoundPlayer.PlaySoundByIdx(SOUND_BACK);
     }
     return 0;
 }

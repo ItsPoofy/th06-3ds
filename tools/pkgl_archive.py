@@ -28,7 +28,7 @@ def xor(data, seed):
     return bytes(value ^ key[index % 16] for index, value in enumerate(data))
 
 
-def unpack(path):
+def unpack(path, *, index=None):
     path = Path(path)
     data = path.read_bytes()
     member = None
@@ -67,6 +67,8 @@ def unpack(path):
             normalized = name.as_posix()
             if normalized in result:
                 raise ValueError('Duplicate archive member name.')
+            if index is not None:
+                index[normalized] = (offset, stored_size, size, flags, seed)
             result[normalized] = payload
         return result
     except (ValueError, zstandard.ZstdError) as error:

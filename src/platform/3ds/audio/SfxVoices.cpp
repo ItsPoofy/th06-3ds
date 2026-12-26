@@ -182,12 +182,11 @@ bool CtrSfx::Load(int id, const char *filename, float gain)
     {
         pcm.resize(size_t(header.frames) * header.channels);
         const size_t bytes = pcm.size() * sizeof(int16_t);
-        ok = fread(pcm.data(), 1, bytes, file) == bytes;
+        ok = fread(pcm.data(), 1, bytes, file) == bytes && fgetc(file) == EOF && !ferror(file);
     }
     fclose(file);
     if (!ok)
         return false;
-    CtrSfxMixer::PreparePcm(pcm, header.rate, header.channels);
     samples.push_back({filename, std::move(pcm), header.channels});
     const auto &sample = samples.back();
     if (worker)

@@ -707,6 +707,7 @@ ZunResult Gui::LoadMsg(const char *path) const
     this->impl->msg.currentInstr = NULL;
 #ifdef __3DS__
     const u32 fileSize = loadedMessage.size;
+    impl->msg.hasCorrectedWaits = false;
     auto *base = (const u8 *)impl->msg.msgFile;
     for (int script = 0; script < impl->msg.msgFile->numInstrs; script++)
     {
@@ -718,11 +719,19 @@ ZunResult Gui::LoadMsg(const char *path) const
             auto *instruction = (const MsgRawInstr *)(base + offset);
             if (offset + 4 + instruction->argSize > end)
                 break;
+            if (instruction->opcode == MSG_OPCODE_RESETWAIT)
+                impl->msg.hasCorrectedWaits = true;
             if ((instruction->opcode == MSG_OPCODE_TEXTDIALOGUE || instruction->opcode == MSG_OPCODE_TEXTINTRO) &&
                 instruction->argSize > 4 && std::memchr(instruction->args.text.text, 0, instruction->argSize - 4))
                 TextHelper::Precache(instruction->args.text.text, 15);
             offset += 4 + instruction->argSize;
         }
+    }
+    if (CtrSettings::RequiresCorrectedDialogueAsset() && !impl->msg.hasCorrectedWaits)
+    {
+        g_GameErrorContext.Log("This replay requires updated English dialogue assets.\n");
+        FreeMsgFile();
+        return ZUN_ERROR;
     }
 #endif
 
@@ -1058,6 +1067,12 @@ ZunResult GuiImpl::RunMsg()
                 g_Supervisor.curState = SUPERVISOR_STATE_MAINMENU_REPLAY;
             }
             goto SKIP_TIME_INCREMENT;
+        case MSG_OPCODE_RESETWAIT:
+#ifdef __3DS__
+            if (CtrSettings::CorrectedDialogueWait())
+#endif
+                this->msg.framesElapsedDuringPause = 0;
+            break;
         case MSG_OPCODE_WAITSKIPPABLE:
             this->msg.dialogueSkippable = this->msg.currentInstr->args.dialogueSkippable;
             break;

@@ -37,6 +37,13 @@ StageMenu::StageMenu()
 
 ChainCallbackResult AsciiManager::OnUpdate(AsciiManager *mgr)
 {
+    // Retry/results transitions own the menu; never update two menus together.
+    if (g_GameManager.isInRetryMenu && g_GameManager.isInGameMenu)
+    {
+        g_GameManager.isInGameMenu = 0;
+        mgr->gameMenu.curState = 0;
+        mgr->gameMenu.numFrames = 0;
+    }
     if (!g_GameManager.isInGameMenu && !g_GameManager.isInRetryMenu)
     {
         // The two popup rings may wrap or have holes. Trim only their

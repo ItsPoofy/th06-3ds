@@ -57,28 +57,28 @@ def unpack(path):
             bits = Bits(data, offset, end)
             window = bytearray(8192)
             head, output = 1, bytearray()
+
+            def emit(value):
+                nonlocal head
+                output.append(value)
+                window[head] = value
+                head = (head + 1) & 8191
+
             # Replacement archives may end at their declared size without a
             # zero-distance terminator, just like the original reader permits.
             while len(output) < size:
                 if bits.read(1):
-                    values = [bits.read(8)]
-                else:
-                    start = bits.read(13)
-                    if not start:
-                        break
-                    length = bits.read(4) + 3
-                    values = None
-                if values is not None:
-                    for value in values:
-                        output.append(value)
-                        window[head] = value
-                        head = (head + 1) & 8191
-                else:
-                    for i in range(length):
-                        value = window[(start + i) & 8191]
-                        output.append(value)
-                        window[head] = value
-                        head = (head + 1) & 8191
+                    emit(bits.read(8))
+                    continue
+
+                start = bits.read(13)
+                if not start:
+                    break
+                length = bits.read(4) + 3
+                # Read each byte after emitting its predecessor: overlapping
+                # dictionary references depend on the updated ring contents.
+                for i in range(length):
+                    emit(window[(start + i) & 8191])
             if len(output) != size:
                 raise ValueError(f'Incomplete data: expected {size} bytes, decoded {len(output)}.')
             if sum(data[offset:end]) & 0xffffffff != checksum:

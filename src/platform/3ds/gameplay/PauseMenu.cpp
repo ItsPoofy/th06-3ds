@@ -7,6 +7,7 @@
 #include "platform/3ds/system/Touch.hpp"
 #include "gameplay/StageMenu.hpp"
 #include "gameplay/GameManager.hpp"
+#include "gameplay/Gui.hpp"
 #include "core/Supervisor.hpp"
 #include "audio/SoundPlayer.hpp"
 #include "animation/AnmManager.hpp"
@@ -56,6 +57,8 @@ CtrMenuTiming::Clock clocks[6];
 int cursor = 0, closeFrame = 0;
 bool yes = false, pendingRestart = false, closing = false;
 bool retryMusic = false;
+u16 previousDialogueInput = 0;
+bool dialoguePaused = false;
 struct Run
 {
     int stage;
@@ -117,6 +120,12 @@ void CtrPause::CaptureRun()
     closing = false;
     active = nullptr;
     CtrLatchedInput::Reset();
+    dialoguePaused = false;
+}
+void CtrPause::CapturePrePauseInput(u16 previous)
+{
+    dialoguePaused = g_Gui.HasCurrentMsgIdx();
+    previousDialogueInput = previous;
 }
 bool CtrPause::RestoreRun()
 {
@@ -185,6 +194,10 @@ int CtrPause::Update(StageMenu &menu)
             const Action next = action;
             Close(menu);
             closing = false;
+            // Replay input edges are relative to the last simulated frame, not pause-menu input.
+            if (next == Resume && dialoguePaused)
+                g_LastFrameInput = previousDialogueInput;
+            dialoguePaused = false;
             if (next == Restart)
             {
                 if (!Practice::Th06Run::Leave(Practice::Completion::Action::Retry))

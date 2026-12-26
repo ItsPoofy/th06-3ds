@@ -20,7 +20,8 @@ enum class Toggle
     Rank,
     PerformanceLog,
     AllowBoost,
-    CatchUp
+    CatchUp,
+    GameplayBugFixes
 };
 enum class BossBarStyle
 {
@@ -66,6 +67,13 @@ bool CollectAtTop(int power, float y);
 void ReplayCollection(bool always);
 void EndReplayCollection();
 void ReplayOptions(unsigned flags);
+// Immutable for the duration of a run, overridden by replay metadata.
+void BeginRun(bool automatic);
+bool GameplayBugFixes();
+constexpr unsigned ReplayGameplayBugFixes = 1u << 4;
+constexpr unsigned ReplayCorrectedDialogueWait = 1u << 5;
+bool CorrectedDialogueWait();
+bool RequiresCorrectedDialogueAsset();
 // The debug log categories, one bit per TouhouCtr::Log::Category.
 bool LogCategory(unsigned category);
 void ToggleLogCategory(unsigned category);

@@ -43,7 +43,9 @@ void DrawOriginalFrame(C3D_Tex &scene, C3D_RenderTarget *top, bool uiLayer)
                             (field.left + field.width) / 1024.f,
                             field.bottom / 512.f};
     CtrNative::ScreenBatch::Begin(top);
+    CtrNative::ScreenBatch::WorldImage(true);
     CtrNative::ScreenBatch::Blit({&scene, &world}, CtrLayout::Left(), CtrLayout::Offset());
+    CtrNative::ScreenBatch::WorldImage(false);
     if (uiLayer)
     {
         constexpr float uiLeft = CtrSceneResolution::UiLeft;
@@ -67,6 +69,7 @@ void CtrSceneComposition::Draw(C3D_Tex &scene, CtrMenuLayer &menuLayer, C3D_Rend
         CtrNative::ScreenBatch::Translate();
         NativeBlend();
         ClearTarget(top, 0xff000000);
+        TouhouCtr::stereo.ClearTop(0x000000ff);
         ClearTarget(bottom, 0xff000000);
         CtrPresentation::DrawBackground(top, bottom, gameplayLayout);
         if (!gameplayLayout)
@@ -94,7 +97,9 @@ void CtrSceneComposition::Draw(C3D_Tex &scene, CtrMenuLayer &menuLayer, C3D_Rend
                               source.bottom / 512.f};
         TouhouCtr::ScreenImage image{&scene, &sub};
         const float left = native ? float((400 - source.width) / 2) : CtrLayout::Left();
+        CtrNative::ScreenBatch::WorldImage(true);
         CtrNative::ScreenBatch::Blit(image, left, offset, {}, scale, scale);
+        CtrNative::ScreenBatch::WorldImage(false);
         if (native && uiLayer)
         {
             const float uiLeft = CtrSceneResolution::UiLeft;

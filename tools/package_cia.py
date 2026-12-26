@@ -31,7 +31,16 @@ with tempfile.TemporaryDirectory(prefix='th06-banner-') as temporary:
             raise ValueError('Expected up to three seconds of stereo PCM16 banner audio.')
     subprocess.run([args.bannertool, 'makebanner', '-i', str(root/'packaging/banner.png'),
                     '-a', str(audio), '-o', str(build/'th06.bnr')], check=True)
-subprocess.run([args.makerom, '-f', 'cia', '-o', str(build/'th06.cia'), '-rsf', str(root/'packaging/th06.rsf'),
+converter = build/'converter'
+spec = root/'packaging/th06.rsf'
+if (converter/'converter.bin').is_file():
+    if set(converter.iterdir()) - {converter/'converter.bin', converter/'classic.bin'}:
+        raise ValueError('Only converter.bin and classic.bin may be included in the converter RomFS')
+    # makerom builds the CIA's IVFC hash levels from the directory.
+    settings = spec.read_text(encoding='utf8')
+    spec = build/'converter.rsf'
+    spec.write_text(settings + '\nRomFs:\n  RootPath: "' + converter.as_posix() + '"\n', encoding='utf8')
+subprocess.run([args.makerom, '-f', 'cia', '-o', str(build/'th06.cia'), '-rsf', str(spec),
                 '-target', 't', '-elf', str(build/'th06.elf'), '-icon', str(build/'th06.smdh'),
                 '-banner', str(build/'th06.bnr'), '-ver', str(version)], check=True)
 with (build/'th06.cia').open('rb') as cia:

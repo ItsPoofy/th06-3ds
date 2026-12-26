@@ -62,13 +62,15 @@ struct GameManager
     bool CanRecordProgress() const { return !isInPracticeMode && !isInReplay && !demoMode; }
     void IncreaseSubrank(i32 amount);
     void DecreaseSubrank(i32 amount);
-    i32 IsInBounds(f32 x, f32 y, f32 width, f32 height) const
+    i32 IsInBounds(f32 x, f32 y, f32 width, f32 height, bool logicalRegion = false) const
     {
         if (width / 2.0f + x < 0.0f)
         {
             return false;
         }
-        if ((x - width / 2.0f) > g_GameManager.arcadeRegionSize.x)
+        const f32 regionWidth = logicalRegion ? GAME_REGION_WIDTH : g_GameManager.arcadeRegionSize.x;
+        const f32 regionHeight = logicalRegion ? GAME_REGION_HEIGHT : g_GameManager.arcadeRegionSize.y;
+        if ((x - width / 2.0f) > regionWidth)
         {
             return false;
         }
@@ -76,7 +78,7 @@ struct GameManager
         {
             return false;
         }
-        if (y - height / 2.0f > g_GameManager.arcadeRegionSize.y)
+        if (y - height / 2.0f > regionHeight)
         {
             return false;
         }

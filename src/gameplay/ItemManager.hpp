@@ -44,10 +44,12 @@ struct ItemManager
     void PrepareSprites();
 #endif
 
-    Item items[513];
+    static constexpr unsigned OriginalCapacity = 512;
+    static constexpr unsigned DropCapacity = OriginalCapacity + 128;
+    Item items[DropCapacity + 1];
     unsigned nextIndex;
     u32 itemCount = 0;
-    SlotMask<513> activeItems;
+    SlotMask<DropCapacity + 1> activeItems;
 };
 
 extern ItemManager g_ItemManager;

@@ -67,3 +67,23 @@ python external/Bunbunmaru/package.py updates.json build ../th06-update-ui ../th
 ```
 
 Create a draft release with a matching `vX.Y.Z` tag. Upload the contents of `../th06-update` and the Windows converter before publishing. The release workflow checks the manifest and can generate missing update packages from the public binaries.
+
+## Converter resources for the CIA
+
+Install the 3DS JPEG, PNG and zlib portlibs. CMake fetches OpenDSP, Zstandard and zlib-ng. For an offline build, point `FETCHCONTENT_SOURCE_DIR_OPENDSP`, `FETCHCONTENT_SOURCE_DIR_CLASSIC_ZSTD` and `FETCHCONTENT_SOURCE_DIR_CLASSIC_ZNG` at the matching checkouts.
+
+Run the desktop converter on the original Japanese game files first. Use its freshly generated assets folder to build the conversion index, audio parameters and supplemental resources. From the repository root, run this command before packaging the CIA.
+
+```sh
+python external/Prismriver/cmake/converter_resources.py 6 tools ORIGINAL_GAME_DIRECTORY CONVERTED_ASSETS_DIRECTORY build/converter/converter.bin
+```
+
+Run the desktop converter on the Steam Classic `th06c` folder with a separate output directory. Use Pillow 12.3.0 with zlib-ng 2.3.3 to reproduce the PNG files byte for byte. Generate the Steam index alongside the original index.
+
+```sh
+python external/Prismriver/cmake/converter_resources.py 6 tools STEAM_TH06C_DIRECTORY CLASSIC_ASSETS_DIRECTORY build/converter/classic.bin
+```
+
+Rebuild `classic.bin` whenever you replace `converter.bin` because the indexes share UI and font resources.
+
+Use the same build directory for the CIA packager. The console checks each input against this index and verifies the converted files before moving the originals. Rebuild the index whenever the asset format or converter output changes.

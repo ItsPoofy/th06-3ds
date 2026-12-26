@@ -346,7 +346,10 @@ ZunResult ReplayManager::AddedCallback(ReplayManager *mgr)
     stageReplayData->padding[1] = 1;
     stageReplayData->padding[2] = (CtrSettings::Enabled(CtrSettings::Toggle::AutoCollect) ? 1 : 0) |
                                   (CtrSettings::English() ? 2 : 0) | (CtrSettings::Retexture() ? 4 : 0) |
-                                  (CtrSettings::NewSprites() ? 8 : 0);
+                                  (CtrSettings::NewSprites() ? 8 : 0) |
+                                  (CtrSettings::GameplayBugFixes() ? CtrSettings::ReplayGameplayBugFixes : 0) |
+                                  (g_Gui.impl->msg.hasCorrectedWaits && CtrSettings::CorrectedDialogueWait()
+                                       ? CtrSettings::ReplayCorrectedDialogueWait : 0);
 #endif
     mgr->replayInputs = stageReplayData->replayInputs;
     mgr->replayInputs->frameNum = 0;

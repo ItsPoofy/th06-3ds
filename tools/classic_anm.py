@@ -20,7 +20,7 @@ def sprites(data):
     }
 
 
-def normalize(assets, resources):
+def normalize(assets, resources, *, mappings=None):
     for template in sorted((resources/'classic-compatibility').glob('*.anm')):
         name = template.name
         if name not in assets:
@@ -30,6 +30,8 @@ def normalize(assets, resources):
         target_sprites, source_sprites = sprites(original), sprites(steam)
         width, height = struct.unpack_from('<II', original, 12)
         sheet_name = template.stem + '.png'
+        if mappings is not None:
+            mappings[sheet_name] = []
         sheet = Image.open(io.BytesIO(assets[sheet_name])).convert('RGBA')
         result = Image.new('RGBA', (width, height))
         # Removed legacy PC settings are drawn by the port's native menu.
@@ -49,6 +51,8 @@ def normalize(assets, resources):
             if source is None:
                 raise ValueError(f'{name}: Missing Steam sprite {source_id}.')
             sx, sy, sw, sh = source
+            if mappings is not None:
+                mappings[sheet_name].append(tuple(map(round, (sx, sy, sx + sw, sy + sh, x, y, w, h))))
             tile = sheet.crop((round(sx), round(sy), round(sx + sw), round(sy + sh)))
             result.paste(tile.resize((round(w), round(h)), Image.Resampling.NEAREST), (round(x), round(y)))
         output = io.BytesIO()

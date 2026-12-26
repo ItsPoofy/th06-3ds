@@ -12,6 +12,7 @@
 #include "platform/3ds/menu/Presentation.hpp"
 #include "platform/3ds/gameplay/PauseMenu.hpp"
 #include "platform/3ds/gameplay/StageScores.hpp"
+#include "platform/3ds/system/Settings.hpp"
 #endif
 #include "graphics/AsciiManager.hpp"
 #include "gameplay/BulletManager.hpp"
@@ -126,6 +127,7 @@ ChainCallbackResult GameManager::OnUpdate(GameManager *gameManager)
     {
         gameManager->isInGameMenu = 1;
 #ifdef __3DS__
+        CtrPause::CapturePrePauseInput(g_LastFrameInput);
         g_SoundPlayer.PlaySoundByIdx(SOUND_SELECT);
 #endif
         g_GameManager.arcadeRegionTopLeftPos.x = GAME_REGION_LEFT;
@@ -274,7 +276,10 @@ ZunResult GameManager::AddedCallback(GameManager *mgr)
 #ifdef __3DS__
     const bool preserveRetryMusic = CtrPause::TakeRetryMusic();
     if (freshRun)
+    {
         CtrPause::CaptureRun();
+        CtrSettings::BeginRun(mgr->isInReplay || mgr->demoMode);
+    }
 #endif
     if (freshRun)
     {
@@ -523,6 +528,8 @@ ZunResult GameManager::DeletedCallback(GameManager *mgr)
     Gui::CutChain();
     ReplayManager::StopRecording();
     mgr->isInMenu = 0;
+    mgr->isInGameMenu = 0;
+    mgr->isInRetryMenu = 0;
     g_AsciiManager.InitializeVms();
     return ZUN_SUCCESS;
 }

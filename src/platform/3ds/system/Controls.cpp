@@ -124,7 +124,7 @@ void CtrControls::UpdateConfig(MainMenu &menu)
     }
     else
     {
-        MainMenu::MoveCursor(&menu, 11);
+        MainMenu::MoveCursor(&menu, 10);
         if (pressed & KEY_B)
             Save(menu);
         else if (pressed & KEY_A)
@@ -137,8 +137,6 @@ void CtrControls::UpdateConfig(MainMenu &menu)
                 std::memcpy(menu.controlMapping, &defaults, sizeof(defaults));
                 g_SoundPlayer.PlaySoundByIdx(SOUND_SELECT);
             }
-            else
-                Save(menu);
         }
         else if ((pressed & KEY_SELECT) && menu.cursor < 9)
             menu.controlMapping[menu.cursor] = -1;

@@ -38,13 +38,28 @@ void ItemManager::PrepareSprites()
 
 void ItemManager::SpawnItem(const ZunVec3 *position, ItemType itemType, i32 state)
 {
-    // The final entry is reserved and never participates in allocation.
-    constexpr unsigned capacity = std::size(items) - 1;
-    if (itemCount == capacity)
+    if (itemCount == OriginalCapacity
+#ifdef __3DS__
+        && !CtrSettings::GameplayBugFixes()
+#endif
+    )
         return;
-    const unsigned slot = activeItems.Acquire<capacity>(nextIndex);
-    if (slot == capacity)
-        return;
+    unsigned slot = activeItems.Acquire<OriginalCapacity>(nextIndex);
+    if (slot == OriginalCapacity)
+    {
+#ifdef __3DS__
+        // Cancellation stars cannot fill the slots reserved for ordinary drops.
+        if (CtrSettings::GameplayBugFixes() && itemType != ITEM_POINT_BULLET)
+        {
+            slot = activeItems.NextFree<DropCapacity>(OriginalCapacity);
+            if (slot == DropCapacity)
+                return;
+            activeItems.Include(slot);
+        }
+        else
+#endif
+            return;
+    }
     Item *item = &items[slot];
     item->isInUse = 1;
     ++itemCount;

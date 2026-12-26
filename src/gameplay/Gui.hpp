@@ -24,6 +24,7 @@ enum MsgOps
     MSG_OPCODE_STAGEEND,
     MSG_OPCODE_MUSICFADEOUT,
     MSG_OPCODE_WAITSKIPPABLE,
+    MSG_OPCODE_RESETWAIT, // Native-converter extension for merged translated lines.
 };
 
 struct MsgRawInstrArgPortraitAnmScript
@@ -84,6 +85,9 @@ struct GuiMsgVm
     u32 fontSize;
     u32 ignoreWaitCounter;
     u8 dialogueSkippable;
+#ifdef __3DS__
+    bool hasCorrectedWaits;
+#endif
 };
 
 struct GuiFormattedText

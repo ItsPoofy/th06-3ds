@@ -6,6 +6,7 @@
 #include "../../../../assets/selection_labels.hpp"
 #include "../../../../assets/selection_en_labels.hpp"
 #include "../../../../assets/gameplay_status.hpp"
+#include <touhou_ctr/Log.hpp>
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -41,9 +42,19 @@ const CtrSelectionAssets::Label *Find(const char *name)
 }
 bool CtrSelectionArt::Initialize()
 {
-    atlasEnglish = CtrSettings::English();
-    if (!atlas.Load(CtrContent::Path("ui", "selection-atlas.bin").c_str()))
-        return false;
+    const bool english = CtrSettings::English();
+    if (!atlas.ready || atlasEnglish != english)
+    {
+        CtrAssets::PackedTexture next;
+        if (!next.Load(CtrContent::Path("ui", "selection-atlas.bin").c_str()))
+        {
+            TouhouCtr::Log::Error("Selection atlas load failed, linear free %lu KiB",
+                                  static_cast<unsigned long>(linearSpaceFree() / 1024));
+            return false;
+        }
+        atlas = std::move(next);
+        atlasEnglish = english;
+    }
     if (!status.ready && !status.Load(CtrContent::Path("ui", "gameplay-status.bin").c_str()))
         return false;
     for (unsigned digit = 0; digit < digits.size(); digit++)

@@ -98,6 +98,10 @@ def message(data, patch, font=None):
                         skip_continuation = True
                     continue
                 if skip_continuation and line == 1:
+                    # The translation already contains this continuation, but
+                    # the original text command also resets the dialogue wait
+                    # counter. Preserve that timing without redrawing it.
+                    emit(time, 14, b'')  # MSG_OPCODE_RESETWAIT
                     continue
                 skip_continuation = False
             emit(time, op, args)

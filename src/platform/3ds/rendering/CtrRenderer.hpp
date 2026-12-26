@@ -131,6 +131,7 @@ class CtrRenderer final : public GfxInterface
     // Starts the GPU on the draws of the callback that just ended.
     void KickPassDraws();
     void RetireTexture(C3D_Tex &texture) { frames.Retire(texture); }
+    void SetStageGeometry(bool enabled) { stageGeometry = enabled; }
     void SetStageDepthBias(float bias)
     {
         if (stageDepthBias != bias)
@@ -197,6 +198,7 @@ class CtrRenderer final : public GfxInterface
     float appliedSceneScale = 1;
     bool clipMatrixDirty = true;
     bool viewportDirty = true;
+    bool stageGeometry = false;
     float stageDepthBias = 0;
     bool textureMatrixDirty = true;
     int clipUniform = -1, textureUniform = -1;

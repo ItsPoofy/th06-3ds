@@ -26,6 +26,7 @@
 #include "practice/Completion.hpp"
 #include "practice/Th06Progress.hpp"
 #include "platform/3ds/gameplay/BossPresentation.hpp"
+#include "platform/3ds/system/Settings.hpp"
 #endif
 
 static const i32 g_SpellcardScore[64] = {
@@ -775,6 +776,17 @@ ZunResult EclManager::RunEcl(Enemy *enemy)
                 break;
             case ECL_OPCODE_ENEMYFLAGCANTAKEDAMAGE:
                 enemy->flags.unk10 = instruction->args.setInt;
+#ifdef __3DS__
+                // The retail final-spell transition enables damage before the new spell's intro.
+                // Preserve the intro's own explicit damage-enable instruction.
+                if (CtrSettings::GameplayBugFixes() && enemy->flags.isBoss && enemy->flags.unk10 &&
+                    ((g_GameManager.currentStage == FINAL_STAGE + 1 &&
+                      (enemy->currentContext.subId == 43 || enemy->currentContext.subId == 44) &&
+                      instruction->time == 0) ||
+                     (g_GameManager.currentStage == EXTRA_STAGE + 1 && enemy->currentContext.subId == 67 &&
+                      instruction->time == 30)))
+                    enemy->flags.unk10 = 0;
+#endif
                 break;
             case ECL_OPCODE_EFFECTSOUND:
                 g_SoundPlayer.PlaySoundByIdx((SoundIdx)(i32)instruction->args.setInt);
