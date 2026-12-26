@@ -62,8 +62,7 @@ Copy `PrepareAudio.exe` and `VGAudio.dll` to `tools/converter/resources/` before
 Keep generated assets, PC game files, saves, settings, and crash dumps outside the repository. Set the release version in `updates.json` before building the public binaries. Run the following commands from the repository root with empty output directories outside the checkout.
 
 ```sh
-python tools/update_assets.py ../th06-update-ui
-python external/Bunbunmaru/package.py updates.json build ../th06-update-ui ../th06-update
+python external/Bunbunmaru/package.py updates.json build ui ../th06-update
 ```
 
 Create a draft release with a matching `vX.Y.Z` tag. Upload the contents of `../th06-update` and the Windows converter before publishing. The release workflow checks the manifest and can generate missing update packages from the public binaries.
