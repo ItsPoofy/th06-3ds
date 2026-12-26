@@ -6,19 +6,19 @@ Touhou 6 for the 3DS is a port of **Touhou Koumakyou ~ the Embodiment of Scarlet
 
 ## Features
 
-- Adjust stage depth with the 3D slider.
-- Turn on **Catch Up** to recover lost time when frames run late.
-- Choose whether to apply fixes for original gameplay bugs.
-- Start Custom Practice at a stage section, boss attack or spell card.
-- Switch between the original graphics and the Retexture Pack.
-- Choose the original or new player sprites.
-- Switch between the Original, PCB, IN and SA sound sets.
-- Remap controls and set shooting and focus to toggle on a button press.
-- Use the Point of Collection at any power level or only at full power.
-- Show circular boss health bars, a focus hitbox indicator and sidebar counters for lives and bombs.
-- Play in Japanese or English, including dialogue and endings.
+- Custom Practice
+- 3D stereoscopic mode
+- Split-screen mode
+- Sidebar lives and bombs
+- Classic and circular boss health bars
+- Retexture Pack and modern player sprites
+- Sound sets from Touhou 7, 8 and 11
+- English menus, dialogue and endings
 
-See [new features and settings](docs/features.md).
+[New features and settings](docs/features.md)
+
+> [!IMPORTANT]
+> Fixes for bugs in the original game can cause replays recorded on the 3DS to desync on PC. Turn **Gameplay Bug Fixes** off before recording for PC. The port automatically disables these fixes when playing original PC replays. See [New features](docs/features.md#gameplay-bug-fixes) for the full list.
 
 ## Screenshots
 
@@ -43,20 +43,20 @@ See [new features and settings](docs/features.md).
 
 ### Drag and drop (CIA)
 
-Install `th06.cia` from the [latest release](https://github.com/ItsPoofy/th06-3ds/releases/latest) or scan the release QR code with FBI. Conversion on the 3DS may take much longer than [conversion on Windows](#convert-on-windows). Keep the console connected to power.
+Install `th06.cia` from the [latest release](https://github.com/ItsPoofy/th06-3ds/releases/latest) or scan the release QR code with FBI. The CIA can convert the files without a PC. This may take much longer than [conversion on Windows](#convert-on-windows-optional).
 
 Drag the original files into an empty `/3ds/th06/assets/` folder on the SD card. Use the files for your edition.
 
 - **Original Japanese 1.02h** — Copy the six original DAT archives and the `bgm` folder with WAV music.
-- **Steam Classic** — Open `th06c` and copy its seven `th06*.dat` archives and the `bgm` folder with WAV music. Keep the filenames unchanged.
+- **Steam Classic** — Open `th06c` and copy its seven `th06*.dat` archives and the `bgm` folder with WAV music.
 
 Launch the game and press **A** to convert.
 
-After verification, the game moves the original files to `/3ds/th06/backup/`. Press **A** to keep them or **X** twice to delete them. Keep a copy on your PC.
+After verification, the game moves the original files to `/3ds/th06/backup/`. Press **A** to keep them or **X** twice to delete them.
 
 [OpenDSP](https://github.com/Cellenseres/OpenDSP) supplies the audio firmware.
 
-### Convert on Windows
+### Convert on Windows (optional)
 
 1. Download `TH06-Asset-Converter.exe` and either `th06.3dsx` or `th06.cia` from the [latest release](https://github.com/ItsPoofy/th06-3ds/releases/latest).
 2. Run the converter from a writable folder on your PC.

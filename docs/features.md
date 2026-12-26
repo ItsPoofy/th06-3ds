@@ -1,8 +1,8 @@
-# New features
+# New features and settings
 
-## Stereoscopic 3D
+## 3D stereoscopic mode
 
-On a 3DS, move the 3D slider up to add depth to stage backgrounds. Bullets and the HUD stay at screen level. Lower the slider all the way to play in 2D.
+Use the 3D slider to adjust stage depth. Bullets and the HUD stay at screen level.
 
 ## Custom Practice
 
@@ -50,85 +50,29 @@ Practice attempts excluded from that history.
 | Skip Dialogue | Skips dialogue during the run. |
 | Fake Shot | Uses another shot type's Patchouli attacks in Stage 4. |
 
-## Options
+## Display
 
-### Gameplay
+**Split** extends the playfield across both screens. Use **Alignment** to move it up or down. **Quick Info** adds lives and bombs beside the character name.
 
-| Setting | Values |
-| --- | --- |
-| Catch Up | On, Off |
-| PoC | Max Power Only, Always |
-| Gameplay Bug Fixes | On (default), Off |
+**Boss Bar** offers the original bar, a horizontal bar with spell decorations and a circular bar around the boss.
 
-**Catch Up** runs extra simulation steps when a frame takes too long. Leave it off if you prefer the game to slow down during busy scenes.
+## Artwork and sound
 
-PoC sets when moving to the top of the playfield collects every item on
-screen. `Always` collects at any power level.
+**Content** lets you switch between the original artwork and the Retexture Pack, and between original and modern player sprites. **Audio > Sound Set** offers sound effects from Touhou 6, 7, 8 and 11.
 
-**Gameplay Bug Fixes** corrects enemies disappearing during screen shake, item drops
-lost to cancellation stars, Night Bird appearing on Easy, skipped spell cards
-when a nonspell ends as its timer expires, and the final spell transitions of
-Remilia and Flandre. The setting applies from the start of a run.
+## Catch Up
 
-Replays made with Gameplay Bug Fixes enabled record that setting and require a
-port build that supports it. Original PC and older unmarked replays use the
-original gameplay rules.
+Under **Option > Gameplay**, enable **Catch Up** to run extra simulation steps when frames run late. Leave it off if you prefer the game to slow down during busy scenes.
 
-### Controls
+## Gameplay Bug Fixes
 
-| Setting | Values |
-| --- | --- |
-| Toggle Fire | On, Off |
-| Toggle Focus | On, Off |
+**Option > Gameplay > Gameplay Bug Fixes** defaults to **On**. Set it to **Off** before starting a run to use the original gameplay rules.
 
-Toggle Fire and Toggle Focus let you press the corresponding button once to
-enable it and again to stop, so you can play without holding the button down.
+Replays recorded with fixes enabled can desync on PC. The 3DS port reads the setting from each recording and automatically turns the fixes off for original PC replays and older recordings without the setting. Playback leaves your saved preference unchanged.
 
-### Display
-
-| Setting | Values |
-| --- | --- |
-| Screen Mode | Top Only, Split |
-| Alignment | Top, Middle, Bottom |
-| Focus Hitbox | On, Off |
-| Quick Info | On, Off |
-| Boss Bar | OG, Classic, Modern |
-| FPS Counter | On, Off |
-
-Screen Mode keeps the playfield on the top screen or stretches it across both
-screens, with Alignment controlling its position in Split mode. Focus Hitbox
-shows your hitbox while focusing, and Quick Info puts your lives and bombs
-beside the character name on the sidebar.
-
-Boss Bar offers the original TH06 layout (`OG`), a Touhou 7-style horizontal
-bar with modern spell card decorations (`Classic`), or a circular health bar
-around the boss (`Modern`).
-
-### Audio
-
-| Setting | Values |
-| --- | --- |
-| Sound Set | Original, PCB, IN, SA |
-
-Sound Set replaces the sound effects with the sets from Perfect Cherry
-Blossom, Imperishable Night, or Subterranean Animism.
-
-### Content
-
-| Setting | Values |
-| --- | --- |
-| Language | English, Japanese |
-| Graphic | OG, Retexture |
-| Player Sprites | Old, New |
-
-Language changes menus, dialogue, and endings, while Graphic lets you switch
-between the original artwork and EoSD Retexture Pack v0.3. Player Sprites
-selects the Old or New Reimu and Marisa sprites.
-
-Replays play back with the Language, Graphic, and Player Sprites settings they
-were recorded with.
-
-## Music Room
-
-The bottom screen has track descriptions and playback controls for pausing,
-switching tracks, and seeking, including while a track is paused.
+- Screen shake no longer makes enemies disappear at the edges of the playfield.
+- Stars from cancelled bullets leave room for regular item drops.
+- Timing out Rumia's attack on Easy no longer starts Night Bird.
+- Defeating a boss phase on the frame its timer expires no longer skips the next spell.
+- Remilia and Flandre stay invulnerable until their final spell introductions finish.
+- When a final spell times out during a bomb, Remilia and Flandre return to their normal pose for the defeat sequence.
