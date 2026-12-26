@@ -77,7 +77,7 @@ bool CtrRenderer::Start()
     TouhouCtr::Log::Startup("Renderer: C3D ready");
     started = true;
     frames.Attach(pipeline.state);
-    top = TouhouCtr::stereo.Initialize(256);
+    top = TouhouCtr::stereo.Initialize();
     bottom = TouhouCtr::CreateScreenTarget(GFX_BOTTOM);
     if (!C3D_TexInitVRAM(&scene, 1024, 512, GPU_RGBA8))
     {
@@ -408,11 +408,6 @@ void CtrRenderer::Clear(u32 bits)
                                   !frames.Queued() && (bits & CLEAR_COLOR_BUFFER);
     const u32 fill = clearNativeWorld ? 0 : clearColor;
     C3D_RenderTargetClear(sceneTarget, (C3D_ClearBits)bits, fill, depth);
-    if (auto *other = TouhouCtr::stereo.World(); other && gameplayLayout && !drawingGameplayUi)
-    {
-        C3D_RenderTargetClear(other, (C3D_ClearBits)bits, clearColor, depth);
-        frames.NoteEntry();
-    }
     frames.NoteEntry();
     if (bits & CLEAR_COLOR_BUFFER)
         uiLayerBlank = !fill;
@@ -423,7 +418,8 @@ void CtrRenderer::Clear(u32 bits)
         const auto scale = CtrLayout::WorldScale();
         const u32 color =
             (clearColor >> 24) | ((clearColor >> 8) & 0xff00) | ((clearColor << 8) & 0xff0000) | (clearColor << 24);
-        DrawClearRectangle(0, 0, TouhouCtr::Pixel(640, scale), TouhouCtr::Pixel(480, scale), color);
+        const int height = TouhouCtr::stereo.Enabled() ? 512 : TouhouCtr::Pixel(480, scale);
+        DrawClearRectangle(0, 0, TouhouCtr::Pixel(640, scale), height, color);
     }
     if (bits & CLEAR_COLOR_BUFFER)
         sceneFill.color = clearColor;
@@ -694,7 +690,8 @@ void CtrRenderer::DrawVertices(PrimitiveType type, i32 first, i32 count, bool qu
     {
         pipeline.state.SetViewport(rasterX.origin, rasterY.origin, rasterX.extent, rasterY.extent);
         pipeline.state.SetScissor(rasterX.origin, rasterY.origin, rasterX.origin + rasterX.extent,
-                         rasterY.origin + rasterY.extent);
+                         sceneScale < 1.f && TouhouCtr::stereo.Enabled()
+                             ? std::min(256, rasterY.origin + rasterY.extent) : rasterY.origin + rasterY.extent);
         appliedSceneScale = sceneScale;
         viewportDirty = false;
     }
@@ -719,9 +716,8 @@ void CtrRenderer::DrawVertices(PrimitiveType type, i32 first, i32 count, bool qu
             pipeline.quads.DrawArrays(type == PRIM_TRIANGLES ? GPU_TRIANGLES : GPU_TRIANGLE_STRIP, firstVertex, count);
     };
     if (gameplayLayout && !drawingGameplayUi && !drawingMenuLayer)
-        TouhouCtr::stereo.Submit(sceneTarget, clipUniform, stageGeometry ? 100.f : 0.f,
-                                 viewport[2] * CtrLayout::Scale() * .5f, submit,
-                                 rasterX.origin, rasterY.origin, rasterX.extent, rasterY.extent);
+        TouhouCtr::stereo.Submit(pipeline.state, clipUniform, stageGeometry ? 100.f : 0.f,
+                                 viewport[2] * CtrLayout::Scale() * .5f, submit);
     else
         submit();
     if (!drawingMenuLayer)

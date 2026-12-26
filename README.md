@@ -41,16 +41,16 @@ Touhou 6 for the 3DS is a port of **Touhou Koumakyou ~ the Embodiment of Scarlet
 
 ## Installation
 
-### Drag and drop (CIA)
+### Drag and drop (CIA or 3DSX)
 
-Install `th06.cia` from the [latest release](https://github.com/ItsPoofy/th06-3ds/releases/latest) or scan the release QR code with FBI. The CIA can convert the files without a PC. This may take much longer than [conversion on Windows](#convert-on-windows-optional).
+[Download the latest release](https://github.com/ItsPoofy/th06-3ds/releases/latest). Install `th06.cia` with FBI or copy `th06.3dsx` to `/3ds/th06/` for the Homebrew Launcher.
 
 Drag the original files into an empty `/3ds/th06/assets/` folder on the SD card. Use the files for your edition.
 
 - **Original Japanese 1.02h** — Copy the six original DAT archives and the `bgm` folder with WAV music.
 - **Steam Classic** — Open `th06c` and copy its seven `th06*.dat` archives and the `bgm` folder with WAV music.
 
-Launch the game and press **A** to convert.
+Launch the game and press **A**. The game downloads `th06-converter.bin` over Wi-Fi and converts the files on the 3DS. An interrupted download resumes on the next attempt. Conversion on the console may take much longer than [conversion on Windows](#convert-on-windows-optional).
 
 After verification, the game moves the original files to `/3ds/th06/backup/`. Press **A** to keep them or **X** twice to delete them.
 

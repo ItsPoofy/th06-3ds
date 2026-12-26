@@ -66,8 +66,10 @@ bool CtrRuntime::Initialize(const char *launchPath)
         TouhouCtr::Log::Error("Assets are missing or outdated");
         gfxInitDefault();
         consoleInit(GFX_BOTTOM, nullptr);
-        printf("Touhou 6 for the 3DS\n\nAssets are missing or outdated.\n\nRun TH06 Asset Converter on your PC.\nCopy "
-               "its assets folder to:\n\n sd:/3ds/th06/assets/\n\nPress START to exit.\n");
+        printf("Touhou 6 for the 3DS\n\nAssets are missing or outdated.\n\n"
+               "Copy the six DAT files and bgm folder\ninto an empty /3ds/th06/assets/\n"
+               "folder. For Steam Classic, use all\nseven DAT files and bgm from th06c.\n"
+               "Restart with Wi-Fi to convert.\n\nPress START to exit.\n");
         while (aptMainLoop())
         {
             hidScanInput();
